@@ -1,0 +1,6 @@
+Wood textures from Poly Haven (https://polyhaven.com), licence CC0 1.0 (public domain, no credit required).
+- plywood_*_1k.jpg               https://polyhaven.com/a/plywood
+- coated_pine_*_1k.jpg           https://polyhaven.com/a/coated_pine
+- oriented_strand_board_*_1k.jpg https://polyhaven.com/a/oriented_strand_board
+Downloaded at 1k (1024 px) on 2026-12-23. Used by lab/round5.html.
+- pine_light_diff_1k.jpg is coated_pine_diff_1k.jpg desaturated and lightened (raw pine look), used by app.js.

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a121a">
+<title>Delivery</title>
+<link rel="preload" href="fonts/sub/PSNeon-Medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sub/CDMono-Light.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sub/SourceSans3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="img/sender-bg.jpg" as="image">
+<link rel="preload" href="img/sender-face.png" as="image">
+<link rel="preload" href="img/loader.webp" as="image">
+<link rel="stylesheet" href="style.css?v=1227i">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/geometries/RoundedBoxGeometry.js": "./vendor/RoundedBoxGeometry.js",
+  "three/addons/environments/RoomEnvironment.js": "./vendor/RoomEnvironment.js",
+  "three/addons/loaders/GLTFLoader.js": "./vendor/loaders/GLTFLoader.js"
+} }
+</script>
+</head>
+<body>
+<div id="bg"><div class="bgl"></div><div class="bgl"></div></div>
+<div id="darkbg"></div>
+<canvas id="c"></canvas>
+<div id="finger"></div>
+<div id="vignette"></div>
+
+<!-- in-parcel HUD -->
+<div id="hud" class="hidden">
+  <div class="ticks"></div>
+  <div id="order">
+    <div class="kick">Order for <span class="rcp">You</span> / Main</div>
+    <div class="o-line"><div id="order-title">Shipping Container</div><div id="order-n">01/08</div></div>
+    <div class="rule"></div>
+    <div class="o-sub"><span id="order-place" class="mono"></span><span class="red">FRAGILE</span></div>
+  </div>
+  <div id="route-tile"></div>
+  <div id="route"></div>
+  <div id="card"><div id="card-t"></div><div id="card-s"></div></div>
+  <div id="hud-low">
+    <div id="cargo"><span class="tag">CARGO</span><span id="order-kg" class="num">2,300.0</span><span class="unit">kg</span></div>
+    <button id="album-btn" aria-label="Photos"><span class="tag">PHOTOS</span><span id="album-count" class="num">0/7</span><span class="chev"></span></button>
+    <div id="hint"><span class="blip"></span><span id="hint-text"></span></div>
+    <div id="order-bar"></div>
+  </div>
+</div>
+
+<!-- photo inspect -->
+<div id="inspect" class="hidden">
+  <div class="i-head">
+    <div class="kick">Cargo / Inspect</div>
+    <div id="inspect-title">Photo 01</div>
+    <div class="rule"></div>
+  </div>
+  <div id="inspect-sub">Drag to turn.</div>
+  <button id="inspect-close" class="btn"><span class="o"></span>Put away</button>
+</div>
+
+<!-- album -->
+<div id="album" class="hidden">
+  <div id="album-head">
+    <div class="kick">Order for <span class="rcp">You</span> / Cargo</div>
+    <div class="o-line"><span class="h">Photos</span><span id="album-head-count">0/7</span></div>
+    <div class="rule"></div>
+    <button id="album-close" aria-label="Close"><svg viewBox="0 0 20 20" width="14" height="14"><path d="M4 4L16 16M16 4L4 16" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  </div>
+  <div class="a-cols"><span class="tag">ITEM</span><span class="tag">STATUS</span></div>
+  <div id="album-grid"></div>
+</div>
+
+<!-- start: delivery terminal, hold to confirm -->
+<div id="title">
+  <div class="ticks"></div>
+  <button id="sign" class="hold wait" aria-label="Hold to confirm">
+    <svg class="ring" viewBox="0 0 80 80" width="160" height="160"><circle cx="40" cy="40" r="33" class="r0"/><circle cx="40" cy="40" r="33" class="fill" transform="rotate(-90 40 40)"/><g class="fp"><path d="M26.9 29.0C27.3 28.7 28.4 27.6 29.3 27.0C30.3 26.3 31.5 25.7 32.4 25.2C33.3 24.7 34.2 24.5 35.0 24.2C35.8 24.0 36.6 23.9 37.2 23.8C37.7 23.7 37.8 23.7 38.5 23.6C39.2 23.6 40.7 23.6 41.4 23.6C42.1 23.7 42.1 23.7 42.7 23.8C43.3 23.9 44.3 24.1 44.9 24.2C45.4 24.4 45.7 24.5 46.1 24.7C46.5 24.8 46.7 24.8 47.3 25.1C47.9 25.4 49.1 26.0 49.7 26.4C50.3 26.8 50.5 26.9 51.0 27.4C51.6 27.8 52.6 28.7 52.9 29.0"/><path d="M25.5 36.1C25.7 35.8 26.1 34.9 26.6 34.3C27.1 33.7 27.7 33.0 28.3 32.5C28.9 31.9 29.6 31.4 30.2 30.9C30.8 30.5 31.5 30.1 32.0 29.8C32.5 29.6 32.5 29.5 33.1 29.3C33.7 29.0 34.8 28.6 35.5 28.4C36.3 28.2 37.0 28.1 37.6 28.0C38.3 27.9 38.9 27.9 39.6 27.9C40.4 27.9 41.4 27.9 42.2 28.0C43.0 28.1 43.5 28.2 44.3 28.4C45.1 28.6 46.2 29.0 46.8 29.3C47.3 29.5 47.4 29.6 47.8 29.8C48.3 30.1 49.0 30.5 49.6 30.9C50.2 31.3 50.9 31.9 51.4 32.4C52.0 32.9 52.4 33.3 52.9 33.9C53.4 34.5 54.1 35.8 54.3 36.2"/><path d="M39.7 44.3C39.8 44.8 39.9 46.4 40.1 47.1C40.2 47.8 40.3 48.1 40.6 48.7C41.0 49.4 41.6 50.4 42.0 51.0C42.4 51.6 42.9 51.9 43.3 52.3C43.7 52.7 44.2 53.0 44.6 53.3C45.0 53.5 45.2 53.7 45.8 53.8C46.4 54.0 47.6 54.2 48.0 54.3"/><path d="M49.0 46.3C48.9 45.8 48.8 44.3 48.7 43.7C48.5 43.1 48.6 43.0 48.3 42.4C48.1 41.8 47.7 40.9 47.2 40.2C46.8 39.6 46.2 38.9 45.5 38.4C44.9 37.9 44.2 37.4 43.5 37.1C42.8 36.8 42.2 36.6 41.4 36.5C40.5 36.4 39.3 36.4 38.5 36.5C37.6 36.6 37.0 36.8 36.4 37.1C35.7 37.4 34.9 37.9 34.3 38.4C33.7 38.9 33.2 39.4 32.8 40.0C32.4 40.5 32.1 41.0 31.8 41.7C31.5 42.3 31.2 43.1 31.1 44.0C31.0 44.9 31.0 46.2 31.1 47.0C31.2 47.9 31.4 48.4 31.7 49.0C31.9 49.6 32.0 50.0 32.4 50.7C32.8 51.4 33.2 52.1 33.9 53.1C34.6 54.2 36.4 56.2 36.9 56.8"/><path d="M30.3 54.9C30.0 54.4 28.9 52.8 28.5 52.1C28.0 51.4 28.0 51.2 27.8 50.6C27.6 50.1 27.4 49.6 27.2 48.9C27.1 48.3 27.0 47.5 26.9 46.8C26.8 46.0 26.8 45.1 26.9 44.4C27.0 43.6 27.1 43.0 27.2 42.3C27.4 41.6 27.7 40.8 27.9 40.2C28.1 39.7 28.2 39.5 28.5 39.1C28.7 38.6 29.1 37.9 29.5 37.4C29.8 37.0 30.1 36.6 30.6 36.1C31.0 35.7 31.5 35.2 32.1 34.8C32.6 34.4 33.2 34.0 33.8 33.6C34.4 33.3 35.0 33.0 35.7 32.8C36.3 32.6 37.2 32.4 37.8 32.3C38.3 32.2 38.3 32.2 38.9 32.1C39.4 32.1 40.4 32.1 40.9 32.1C41.4 32.2 41.4 32.1 42.1 32.3C42.7 32.4 43.9 32.7 44.6 33.0C45.4 33.3 46.0 33.6 46.6 34.0C47.2 34.4 47.9 34.9 48.4 35.4C48.9 35.9 49.3 36.3 49.7 36.8C50.2 37.3 50.5 37.8 50.9 38.5C51.3 39.2 51.8 40.3 52.1 41.0C52.4 41.8 52.5 42.2 52.7 42.9C52.8 43.7 52.9 44.8 52.9 45.3C53.0 45.9 53.0 45.9 52.9 46.3C52.9 46.8 52.8 47.5 52.7 47.9C52.5 48.3 52.3 48.6 52.2 48.9C52.0 49.1 52.0 49.2 51.8 49.3C51.6 49.5 51.3 49.8 51.0 50.0C50.8 50.1 50.6 50.2 50.3 50.3C50.0 50.4 49.7 50.5 49.3 50.5C48.9 50.5 48.4 50.5 47.9 50.4C47.4 50.3 46.8 50.0 46.5 49.8C46.1 49.6 46.0 49.4 45.7 49.1C45.5 48.9 45.3 48.6 45.2 48.3C45.1 48.1 45.0 48.1 44.9 47.6C44.8 47.0 44.7 45.6 44.6 44.9C44.6 44.3 44.5 44.1 44.4 43.7C44.3 43.3 44.2 43.1 43.9 42.7C43.6 42.4 43.1 41.9 42.8 41.6C42.5 41.3 42.3 41.2 42.1 41.1C41.8 41.0 41.7 40.9 41.3 40.8C40.9 40.8 40.3 40.6 39.8 40.6C39.2 40.7 38.5 40.8 38.0 41.0C37.5 41.3 36.9 41.8 36.6 42.1C36.3 42.3 36.2 42.5 36.1 42.7C35.9 43.0 35.7 43.3 35.6 43.6C35.5 43.9 35.4 44.1 35.3 44.4C35.3 44.7 35.2 45.1 35.2 45.5C35.2 45.8 35.2 46.3 35.2 46.7C35.2 47.1 35.3 47.6 35.4 48.0C35.5 48.5 35.6 48.9 35.9 49.5C36.3 50.2 36.9 51.2 37.4 51.9C37.8 52.5 38.3 53.0 38.7 53.4C39.1 53.8 39.2 53.9 39.7 54.3C40.1 54.7 40.7 55.2 41.5 55.6C42.2 56.0 43.6 56.4 44.1 56.5"/></g><g class="fp lit"><path d="M26.9 29.0C27.3 28.7 28.4 27.6 29.3 27.0C30.3 26.3 31.5 25.7 32.4 25.2C33.3 24.7 34.2 24.5 35.0 24.2C35.8 24.0 36.6 23.9 37.2 23.8C37.7 23.7 37.8 23.7 38.5 23.6C39.2 23.6 40.7 23.6 41.4 23.6C42.1 23.7 42.1 23.7 42.7 23.8C43.3 23.9 44.3 24.1 44.9 24.2C45.4 24.4 45.7 24.5 46.1 24.7C46.5 24.8 46.7 24.8 47.3 25.1C47.9 25.4 49.1 26.0 49.7 26.4C50.3 26.8 50.5 26.9 51.0 27.4C51.6 27.8 52.6 28.7 52.9 29.0"/><path d="M25.5 36.1C25.7 35.8 26.1 34.9 26.6 34.3C27.1 33.7 27.7 33.0 28.3 32.5C28.9 31.9 29.6 31.4 30.2 30.9C30.8 30.5 31.5 30.1 32.0 29.8C32.5 29.6 32.5 29.5 33.1 29.3C33.7 29.0 34.8 28.6 35.5 28.4C36.3 28.2 37.0 28.1 37.6 28.0C38.3 27.9 38.9 27.9 39.6 27.9C40.4 27.9 41.4 27.9 42.2 28.0C43.0 28.1 43.5 28.2 44.3 28.4C45.1 28.6 46.2 29.0 46.8 29.3C47.3 29.5 47.4 29.6 47.8 29.8C48.3 30.1 49.0 30.5 49.6 30.9C50.2 31.3 50.9 31.9 51.4 32.4C52.0 32.9 52.4 33.3 52.9 33.9C53.4 34.5 54.1 35.8 54.3 36.2"/><path d="M39.7 44.3C39.8 44.8 39.9 46.4 40.1 47.1C40.2 47.8 40.3 48.1 40.6 48.7C41.0 49.4 41.6 50.4 42.0 51.0C42.4 51.6 42.9 51.9 43.3 52.3C43.7 52.7 44.2 53.0 44.6 53.3C45.0 53.5 45.2 53.7 45.8 53.8C46.4 54.0 47.6 54.2 48.0 54.3"/><path d="M49.0 46.3C48.9 45.8 48.8 44.3 48.7 43.7C48.5 43.1 48.6 43.0 48.3 42.4C48.1 41.8 47.7 40.9 47.2 40.2C46.8 39.6 46.2 38.9 45.5 38.4C44.9 37.9 44.2 37.4 43.5 37.1C42.8 36.8 42.2 36.6 41.4 36.5C40.5 36.4 39.3 36.4 38.5 36.5C37.6 36.6 37.0 36.8 36.4 37.1C35.7 37.4 34.9 37.9 34.3 38.4C33.7 38.9 33.2 39.4 32.8 40.0C32.4 40.5 32.1 41.0 31.8 41.7C31.5 42.3 31.2 43.1 31.1 44.0C31.0 44.9 31.0 46.2 31.1 47.0C31.2 47.9 31.4 48.4 31.7 49.0C31.9 49.6 32.0 50.0 32.4 50.7C32.8 51.4 33.2 52.1 33.9 53.1C34.6 54.2 36.4 56.2 36.9 56.8"/><path d="M30.3 54.9C30.0 54.4 28.9 52.8 28.5 52.1C28.0 51.4 28.0 51.2 27.8 50.6C27.6 50.1 27.4 49.6 27.2 48.9C27.1 48.3 27.0 47.5 26.9 46.8C26.8 46.0 26.8 45.1 26.9 44.4C27.0 43.6 27.1 43.0 27.2 42.3C27.4 41.6 27.7 40.8 27.9 40.2C28.1 39.7 28.2 39.5 28.5 39.1C28.7 38.6 29.1 37.9 29.5 37.4C29.8 37.0 30.1 36.6 30.6 36.1C31.0 35.7 31.5 35.2 32.1 34.8C32.6 34.4 33.2 34.0 33.8 33.6C34.4 33.3 35.0 33.0 35.7 32.8C36.3 32.6 37.2 32.4 37.8 32.3C38.3 32.2 38.3 32.2 38.9 32.1C39.4 32.1 40.4 32.1 40.9 32.1C41.4 32.2 41.4 32.1 42.1 32.3C42.7 32.4 43.9 32.7 44.6 33.0C45.4 33.3 46.0 33.6 46.6 34.0C47.2 34.4 47.9 34.9 48.4 35.4C48.9 35.9 49.3 36.3 49.7 36.8C50.2 37.3 50.5 37.8 50.9 38.5C51.3 39.2 51.8 40.3 52.1 41.0C52.4 41.8 52.5 42.2 52.7 42.9C52.8 43.7 52.9 44.8 52.9 45.3C53.0 45.9 53.0 45.9 52.9 46.3C52.9 46.8 52.8 47.5 52.7 47.9C52.5 48.3 52.3 48.6 52.2 48.9C52.0 49.1 52.0 49.2 51.8 49.3C51.6 49.5 51.3 49.8 51.0 50.0C50.8 50.1 50.6 50.2 50.3 50.3C50.0 50.4 49.7 50.5 49.3 50.5C48.9 50.5 48.4 50.5 47.9 50.4C47.4 50.3 46.8 50.0 46.5 49.8C46.1 49.6 46.0 49.4 45.7 49.1C45.5 48.9 45.3 48.6 45.2 48.3C45.1 48.1 45.0 48.1 44.9 47.6C44.8 47.0 44.7 45.6 44.6 44.9C44.6 44.3 44.5 44.1 44.4 43.7C44.3 43.3 44.2 43.1 43.9 42.7C43.6 42.4 43.1 41.9 42.8 41.6C42.5 41.3 42.3 41.2 42.1 41.1C41.8 41.0 41.7 40.9 41.3 40.8C40.9 40.8 40.3 40.6 39.8 40.6C39.2 40.7 38.5 40.8 38.0 41.0C37.5 41.3 36.9 41.8 36.6 42.1C36.3 42.3 36.2 42.5 36.1 42.7C35.9 43.0 35.7 43.3 35.6 43.6C35.5 43.9 35.4 44.1 35.3 44.4C35.3 44.7 35.2 45.1 35.2 45.5C35.2 45.8 35.2 46.3 35.2 46.7C35.2 47.1 35.3 47.6 35.4 48.0C35.5 48.5 35.6 48.9 35.9 49.5C36.3 50.2 36.9 51.2 37.4 51.9C37.8 52.5 38.3 53.0 38.7 53.4C39.1 53.8 39.2 53.9 39.7 54.3C40.1 54.7 40.7 55.2 41.5 55.6C42.2 56.0 43.6 56.4 44.1 56.5"/></g></svg>
+    <span class="t"><span class="o"></span>Hold to confirm</span>
+  </button>
+</div>
+
+<!-- the delivery terminal, as in the game: it opens first, and its loading line covers the real building of every parcel -->
+<div id="term" class="hidden">
+  <div class="ticks"></div>
+  <div class="tm">
+    <div class="h1 tm-h">Delivery Terminal</div>
+    <div class="tm-sub">Milano, Italy</div>
+    <div class="tm-row" id="tm-take" role="button" tabindex="0"><svg viewBox="0 0 20 20" class="ic"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 7.5h7M6.5 10h7M6.5 12.5h7"/></svg><span><b>Take On Orders</b><small>Orders available at this facility: 1</small></span></div>
+    <div class="tm-row off"><svg viewBox="0 0 20 20" class="ic"><path d="M10 2.5l7 3.5v8l-7 3.5-7-3.5v-8zM3 6l7 3.5 7-3.5M10 9.5v8"/></svg><span><b>Deliver and Report</b></span></div>
+  </div>
+  <div class="tm-veil"><div class="tm-ld">
+    <div class="tm-spin" aria-hidden="true"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i><i style="--i:15"></i><i style="--i:16"></i><i style="--i:17"></i><i style="--i:18"></i><i style="--i:19"></i><i style="--i:20"></i><i style="--i:21"></i><i style="--i:22"></i><i style="--i:23"></i><i style="--i:24"></i><i style="--i:25"></i><i style="--i:26"></i><i style="--i:27"></i><i style="--i:28"></i><i style="--i:29"></i><i style="--i:30"></i><i style="--i:31"></i><i style="--i:32"></i><i style="--i:33"></i><i style="--i:34"></i><i style="--i:35"></i><i style="--i:36"></i><i style="--i:37"></i><i style="--i:38"></i><i style="--i:39"></i></div>
+    <div id="tm-line">Confirming identity</div>
+    <div class="tm-pct"><span class="num"><span id="tm-pct">0</span>%</span><i class="tm-bar"><i id="tm-fill"></i></i></div>
+  </div></div>
+</div>
+
+<!-- the order, laid out like the game's Standard Orders, over the route map -->
+<div id="orders" class="hidden">
+  <div class="ticks"></div>
+  <div class="od pick">
+    <div class="h1 od-h">Standard Orders</div>
+    <div class="od-cols"><span class="tag">ORDERS</span><span class="tag">NAME</span><span class="tag">MAX LIKES</span><span class="tag">WEIGHT</span></div>
+    <div class="od-cat sel"><svg viewBox="0 0 20 20" class="ic"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.2l2.4 2.4 4.6-5"/></svg><span>Selected</span><b class="num">x<span>0</span></b></div>
+    <div class="od-cat ava"><svg viewBox="0 0 20 20" class="ic"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 7.5h7M6.5 10h7M6.5 12.5h7"/></svg><span>Available</span><b class="num">x<span>1</span></b></div>
+    <div class="od-row fr" id="od-row" role="button" tabindex="0">
+      <span class="od-no"><svg viewBox="0 0 16 16" class="ic"><path d="M2.5 3.5h11L8 13z"/></svg><span class="num">001</span></span>
+      <span class="scroll"><span>[PREMIUM] Delivery: Fragile Components to Milano</span></span>
+      <span class="od-l"><span class="like-i"></span><span class="num" id="od-likes">290</span></span>
+      <span class="od-w"><span class="num">2,300.0</span><i class="unit">kg</i></span>
+    </div>
+    <div class="od-row od-lk" aria-disabled="true">
+      <span class="od-no"><svg viewBox="0 0 16 16" class="ic"><rect x="3.5" y="7.5" width="9" height="6.5" rx="1"/><path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2"/></svg><span class="num">002</span></span>
+      <span class="scroll"><span>[UNLOCKS ON 14 FEBRUARY]</span></span>
+      <span class="od-w"></span>
+    </div>
+    <div class="od-row od-lk" aria-disabled="true">
+      <span class="od-no"><svg viewBox="0 0 16 16" class="ic"><rect x="3.5" y="7.5" width="9" height="6.5" rx="1"/><path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2"/></svg><span class="num">003</span></span>
+      <span class="scroll"><span>[UNLOCKS ON 11 OCTOBER]</span></span>
+      <span class="od-w"></span>
+    </div>
+    <div class="od-cat prg"><svg viewBox="0 0 20 20" class="ic"><circle cx="10" cy="10" r="7.5"/><path d="M8.5 6.5l4 3.5-4 3.5"/></svg><span>In Progress</span><b class="num">x<span>0</span></b></div>
+    <div class="od-tabs">
+      <div class="od-tab on" data-tab="sum"><svg viewBox="0 0 20 20" class="ic"><path d="M3 5h2M8 5h9M3 10h2M8 10h9M3 15h2M8 15h9"/></svg><span>Order Summary</span></div>
+      <div class="od-tab"><svg viewBox="0 0 20 20" class="ic"><path d="M3 3h6v14H3zM12 3h5M12 7.5h5M12 12h5M12 16.5h5"/></svg></div>
+      <div class="od-tab" data-tab="cargo"><svg viewBox="0 0 20 20" class="ic"><path d="M10 2.5l7 3.5v8l-7 3.5-7-3.5v-8zM3 6l7 3.5 7-3.5M10 9.5v8"/></svg><span>Cargo Details</span></div>
+    </div>
+    <div class="od-sum">
+    <div class="od-or scroll"><span>[Premium Delivery] Delivery Date: 25 December 2026</span></div>
+    <div class="od-or scroll"><span>[Premium Delivery] Cargo Condition: No Damage</span></div>
+    <div class="od-mid">
+      <div class="od-card">
+        <div class="od-pic"><div class="od-bg"></div><div class="od-face"></div>
+          <div class="od-who"><div class="od-at">Distribution Center<br>Austin, TX</div><div class="od-name scroll"><span id="od-sender"></span></div></div>
+          <div class="od-conn"><div class="od-cl">Connection Level</div><div class="od-cs"><svg viewBox="0 0 20 20" class="ic"><path d="M8 12l4-4M6.5 9.5l-2 2a2.5 2.5 0 0 0 3.5 3.5l2-2M13.5 10.5l2-2a2.5 2.5 0 0 0-3.5-3.5l-2 2"/></svg><span class="st"></span><span class="st"></span><span class="st"></span><span class="st"></span><span class="st"></span></div></div>
+        </div>
+      </div>
+      <div class="od-rows">
+        <div class="od-from"><svg viewBox="0 0 20 20" class="ic"><path d="M10 18s-5.5-5.6-5.5-9.5a5.5 5.5 0 0 1 11 0C15.5 12.4 10 18 10 18z"/><circle cx="10" cy="8.5" r="1.8"/></svg><span class="scroll"><span>Austin, Texas, United States</span></span></div>
+        <div class="od-dist"><span class="num" id="od-km">0</span><i class="unit">km</i></div>
+        <div class="od-haz">
+          <i class="hz"><svg viewBox="0 0 40 40"><g transform="translate(20 20) scale(1.38) translate(-20 -19.2)"><path d="M13.2 22.5a4.3 4.3 0 0 1-.4-8.5 7 7 0 0 1 13.2-1.6 5 5 0 0 1 1.6 10.1z"/><path d="M15.9 25l-2.3 4.6M20.2 25l-2.3 4.6M24.5 25l-2.3 4.6"/></g></svg></i>
+          <i class="hz"><svg viewBox="0 0 40 40"><g transform="translate(20 20) scale(1.38) translate(-20 -18)"><path d="M20 9v18M12.2 13.5l15.6 9M12.2 22.5l15.6-9M17.6 9.9l2.4 2 2.4-2M17.6 26.1l2.4-2 2.4 2M11.9 16.8l3.1-.6-1-3M28.1 16.8l-3.1-.6 1-3M11.9 19.2l3.1.6-1 3M28.1 19.2l-3.1.6 1 3"/></g></svg></i>
+          <i class="hz"><svg viewBox="0 0 40 40"><g transform="translate(20 20) scale(1.38) translate(-20 -19.6)"><path d="M12 28.5c.8-4 .3-8 1-11.8C13.8 12 16.6 9.2 20 9.2s6.2 2.8 7 7.5c.7 3.8.2 7.8 1 11.8-1.4-1.3-3-1.3-4 0s-3 1.3-4 0-3-1.3-4 0-2.6 1.3-4 0z"/><circle cx="18" cy="16.6" r="1.7"/><circle cx="22" cy="16.6" r="1.7"/><path d="M18.2 20.7l.9 1.7.9-1.5.9 1.5.9-1.7"/></g></svg></i>
+          <i class="hz"><svg viewBox="0 0 40 40"><g transform="translate(20 20) scale(1.38) translate(-20 -18.5)"><path d="M14.2 9.5h11.6c.4 5.6-1.6 9.6-5.8 10-4.2-.4-6.2-4.4-5.8-10zM20 19.5v7.5M16.2 27.4h7.6M19.4 9.5l1.6 3.2-2.2 2.3 1.6 2.6"/></g></svg></i>
+        </div>
+      </div>
+    </div>
+    <div class="od-to">
+      <div class="od-tot"><b class="scroll"><span>Recipient: <span class="rcp">You</span></span></b><span>Milano, Lombardia</span></div>
+      <svg class="od-duomo" viewBox="10 8 80 80" aria-hidden="true"><defs><mask id="od-dw" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><path d="M26 65V58.5A2.5 2.5 0 0 1 31 58.5V65ZM26 79V72.5A2.5 2.5 0 0 1 31 72.5V79ZM69 65V58.5A2.5 2.5 0 0 1 74 58.5V65ZM69 79V72.5A2.5 2.5 0 0 1 74 72.5V79ZM46.5 57V49.5A3.5 3.5 0 0 1 53.5 49.5V57ZM46.5 75V67.5A3.5 3.5 0 0 1 53.5 67.5V75Z" fill="#000"/></mask></defs><path class="gh" d="M15 86V48L17 40L19 48V86ZM20 86V45L22 37L24 45V86ZM33 86V31L35 23L37 31V86ZM37.5 86V28L39.5 20L41.5 28V86ZM58.5 86V28L60.5 20L62.5 28V86ZM63 86V31L65 23L67 31V86ZM76 86V45L78 37L80 45V86ZM81 86V48L83 40L85 48V86ZM24 86V52L33 45V86ZM76 86V52L67 45V86ZM41.5 86V40L50 30L58.5 40V86ZM48.3 31V13H51.7V31ZM45 17H55V20.4H45Z" mask="url(#od-dw)" transform="translate(2 0)"/><path d="M15 86V48L17 40L19 48V86ZM20 86V45L22 37L24 45V86ZM33 86V31L35 23L37 31V86ZM37.5 86V28L39.5 20L41.5 28V86ZM58.5 86V28L60.5 20L62.5 28V86ZM63 86V31L65 23L67 31V86ZM76 86V45L78 37L80 45V86ZM81 86V48L83 40L85 48V86ZM24 86V52L33 45V86ZM76 86V52L67 45V86ZM41.5 86V40L50 30L58.5 40V86ZM48.3 31V13H51.7V31ZM45 17H55V20.4H45Z" mask="url(#od-dw)"/></svg>
+    </div>
+    <div class="od-del"><svg viewBox="0 0 20 20" class="ic"><path d="M10 2.5l7 3.5v8l-7 3.5-7-3.5v-8zM3 6l7 3.5 7-3.5M10 9.5v8"/></svg>Deliver fragile components (3).</div>
+    <div class="od-cond">
+      <div class="od-ch"><span class="yo"></span>Conditions</div>
+      <div>Deliver cargo on 25 December.</div>
+      <div>Deliver 3 components in one piece.</div>
+      <div>Deliver cargo with less than 1% damage.</div>
+    </div>
+    </div>
+    <div class="od-cargo">
+      <div class="od-dh">DETAILS</div>
+      <div class="od-artf fr"><svg class="od-art" viewBox="0 8 200 124" aria-hidden="true"><defs><filter id="od-qb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter><mask id="od-qm" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="140"><rect width="200" height="140" fill="#fff"/><text x="100" y="94" class="qm">?</text></mask></defs><g mask="url(#od-qm)"><path class="hid" d="M100.0 70.0L145.0 96.0M100.0 70.0L55.0 96.0M100.0 70.0L100.0 18.0"/><path d="M100.0 18.0L145.0 44.0L100.0 70.0L55.0 44.0ZM55.0 96.0L100.0 122.0L100.0 70.0L55.0 44.0ZM145.0 96.0L100.0 122.0L100.0 70.0L145.0 44.0Z"/></g><text x="104" y="94" class="q gh">?</text><text x="100" y="94" class="q">?</text></svg></div>
+      <div class="od-cn">Fragile Components</div>
+      <div class="od-dmg">
+        <div class="od-dr"><span class="od-dri fr"><svg viewBox="0 0 20 20" class="ic"><path d="M4.5 7.2V5.6L7.6 3.8M15.5 7.2V5.6l-3.1-1.8M4.5 12.8v1.6l3.1 1.8M15.5 12.8v1.6l-3.1 1.8"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg></span><div><div class="od-dl"><span>Damage</span><span class="num">0%</span></div><i class="od-bar"></i></div></div>
+        <div class="od-dr"><span class="od-dri fr"><svg viewBox="0 0 20 20" class="ic"><path d="M10 2.5l7 3.5v8l-7 3.5-7-3.5v-8zM3 6l7 3.5 7-3.5M10 9.5v8"/></svg></span><div><div class="od-dl"><span>Container Damage</span><span class="num">0%</span></div><i class="od-bar"></i></div></div>
+      </div>
+      <p class="od-desc">ATTENTION: Fragile components. Damage to cargo will lead to failing the order.<br><br>These are produced in Austin, TX. The delivery is due Christmas morning to Milano.</p>
+    </div>
+    <div id="od-win"></div>
+    <button id="od-go" class="od-go"><i class="od-fill"></i><span>Inspect Cargo</span></button>
+    <div class="od-hud">
+      <span class="sz"><b>S</b><span class="num">0</span></span><span class="sz"><b>M</b><span class="num">0</span></span><span class="sz"><b>L</b><span class="num">0</span></span><span class="sz"><b>XL</b><span class="num">0<i>(+1)</i></span></span>
+      <span class="od-kg num">0.0<i>(+2,300.0)</i><span class="unit">kg</span></span>
+    </div>
+  </div>
+</div>
+
+<!-- results -->
+<div id="finale" class="hidden">
+  <div class="ticks"></div>
+  <div class="res">
+    <div class="h1">Results</div>
+    <div class="rule"></div>
+    <div class="res-order">
+      <div class="kick"><span class="star"></span>Order for <span class="rcp">You</span> / Main</div>
+      <div class="o-line"><span class="res-name">[Order No. 8] Christmas Delivery</span><span class="mono">#1/1</span></div>
+      <div class="res-cargo">Death Stranding 2: On the Beach. Songs from the Video Game, 3LP</div>
+    </div>
+    <div class="res-cols"><span class="tag">DETAILS</span><span class="tag">LIKES</span></div>
+    <div id="res-rows"></div>
+    <div class="res-rate">
+      <div class="rate-l">
+        <div class="lbl">Overall Rating</div>
+        <div class="rate-bar"><i></i></div>
+      </div>
+      <img class="emblem" src="img/legend-emblem.png" width="104" height="104" alt="S rank, Legend of Legends">
+    </div>
+    <div class="res-earn">
+      <div class="lbl">Likes Earned for Completing the Order</div>
+      <div class="earn-bar"><span class="like-i"></span><span id="f-earn" class="num">+0</span></div>
+    </div>
+    <div class="res-from">
+      <div class="lbl">Like(s) from Sender</div>
+      <div class="from-n"><span class="like-i big"></span><span id="f-likes" class="num">0</span></div>
+    </div>
+    <div class="note" id="f-text"></div>
+  </div>
+  <button id="finale-close" class="btn"><span class="o"></span>Close</button>
+  <!-- asset credits (not shown): Bauble: "Christmas tree toy" by nickender, CC BY 4.0. Cargo case by chiwei, CC BY 4.0. Panoramas: Poly Haven, CC0. Map: NASA Blue Marble, terrain tiles by Mapzen and AWS (SRTM, GMTED, ETOPO1). -->
+</div>
+
+<script type="module" src="app.js?v=1227i"></script>
+</body>
+</html>
