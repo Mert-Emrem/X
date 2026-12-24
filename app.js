@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227u';
+import { createRouteMap, STOPS, km } from './map.js?v=1227v';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -34,7 +34,7 @@ const CODE_PHOTO = CODE_N - 1;
 const TAPED = {
   1: [{ style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'front', u: .25, v: -.15, long: 28, tut: true }, { style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'left', u: 0, v: 0, long: 28 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 30 }],
   2: [{ style: 'window', face: 'bottom', u: -.4, v: -.2, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'back', u: .5, v: -.4, long: 22 }],   // spots where the print lies flat
-  3: [{ style: 'window', face: 'front', u: 0, v: .4, long: 18 }, { style: 'tape', tape: 'clear', face: 'left', u: 0, v: 0, long: 20 }],
+  3: [{ style: 'window', face: 'bottom', u: -.2, v: -.2, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: .4, v: 0, long: 20 }],   // both under the suitcase, on its two flattest spots
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
   5: [{ style: 'envelope', face: 'right', u: .5, v: -.4, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
   6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 7.5, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 7.5, rot: -.05 }],
@@ -541,17 +541,24 @@ function Ribbon(secs, width, mat, opts = {}) {
     grav: opts.grav ?? 26, notch: opts.notch || [], bob: null, rad: opts.rad ?? .006, selfR: opts.self || 0,
     // weight: velocity kept per substep (lower = more air drag), solver passes (more = stiffer), and how fast a held point catches up with the finger
     damp: opts.damp ?? .955, iters: opts.iters ?? 10, follow: opts.follow ?? .2, sub: opts.sub ?? 2,
-    pin(s, x, y, z, W, hard = true, k = 1) { for (let r = 0; r < RR; r++) { const i = id(s, r), o = off(r); tg[i * 3] = x + W.x * o; tg[i * 3 + 1] = y + W.y * o; tg[i * 3 + 2] = z + W.z * o;
+    pin(s, x, y, z, W, hard = true, k = 1) { this.wake(); for (let r = 0; r < RR; r++) { const i = id(s, r), o = off(r); tg[i * 3] = x + W.x * o; tg[i * 3 + 1] = y + W.y * o; tg[i * 3 + 2] = z + W.z * o;
       if (hard) { if (w[i] !== 0) { th[i * 3] = p[i * 3]; th[i * 3 + 1] = p[i * 3 + 1]; th[i * 3 + 2] = p[i * 3 + 2]; } w[i] = 0; ks[i] = 0; } else { w[i] = 1; ks[i] = k; } } },
-    pinRest(s) { for (let r = 0; r < RR; r++) { const i = id(s, r); w[i] = 0; th[i * 3] = tg[i * 3] = p[i * 3]; th[i * 3 + 1] = tg[i * 3 + 1] = p[i * 3 + 1]; th[i * 3 + 2] = tg[i * 3 + 2] = p[i * 3 + 2]; } },
-    free(s) { for (let r = 0; r < RR; r++) { const i = id(s, r); w[i] = 1; ks[i] = 0; } },
+    pinRest(s) { this.wake(); for (let r = 0; r < RR; r++) { const i = id(s, r); w[i] = 0; th[i * 3] = tg[i * 3] = p[i * 3]; th[i * 3 + 1] = tg[i * 3 + 1] = p[i * 3 + 1]; th[i * 3 + 2] = tg[i * 3 + 2] = p[i * 3 + 2]; } },
+    free(s) { this.wake(); for (let r = 0; r < RR; r++) { const i = id(s, r); w[i] = 1; ks[i] = 0; } },
     centre(s, out = V()) { const i = id(s, MID) * 3; return out.set(p[i], p[i + 1], p[i + 2]); },
     widthDir(s, out = V()) { const a = id(s, 0) * 3, b = id(s, RR - 1) * 3; return out.set(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]).normalize(); },
-    kick(fn) { for (let i = 0; i < N; i++) { const v = fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); q[i * 3] -= v.x; q[i * 3 + 1] -= v.y; q[i * 3 + 2] -= v.z; } },
+    kick(fn) { this.wake(); for (let i = 0; i < N; i++) { const v = fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); q[i * 3] -= v.x; q[i * 3 + 1] -= v.y; q[i * 3 + 2] -= v.z; } },
+    // asleep: still for half a second, so nothing is computed (nor the mesh rebuilt) until a hand, a turn of the parcel or a moving box wakes it
+    asleep: false, still: 0, g0: V(), cs: 0, fs: '',
+    wake() { this.asleep = false; this.still = 0; },
     step(dt) {
       if (this.frozen) return;
       const sub = this.sub, h = dt / sub, gy = -this.grav * h * h, G = _rg.set(0, 1, 0);
       if (this.mesh.parent) G.transformDirection(_ri.copy(this.mesh.parent.matrixWorld).invert());
+      if (this.ran > 150 && !shownChain(this.mesh)) { this.skip = true; return; }   // settled out of sight (a parcel not yet opened): it waits
+      this.ran = (this.ran || 0) + 1;
+      if (this.asleep) { if (String(this.ftl) === this.fs && G.dot(this.g0) > .9995 && colSig(this.colliders) === this.cs) { this.skip = true; return; } this.wake(); }
+      this.skip = false;
       const gx = G.x * gy, gz = G.z * gy, gyy = G.y * gy;
       for (let ss = 0; ss < sub; ss++) {
         for (let i = 0; i < N; i++) {
@@ -601,8 +608,13 @@ function Ribbon(secs, width, mat, opts = {}) {
           }
         }
       }
+      let mv = 0; for (let k = 0; k < N * 3; k++) { const d = Math.abs(p[k] - q[k]); if (d > mv) mv = d; }   // the last substep's largest move
+      if (this.bob) for (let a = 0; a < 3; a++) mv = Math.max(mv, Math.abs(this.bob.p[a] - this.bob.q[a]));
+      this.mv = mv; this.still = mv < 2e-5 ? this.still + 1 : 0;
+      if (this.still > 30) { this.asleep = true; this.g0.copy(G); this.cs = colSig(this.colliders); this.fs = String(this.ftl); }
     },
     sync() {
+      if (this.skip) return;
       rp.set(p);
       for (const s of this.notch) { // dovetail cut: pull the middle of the last section back
         const m = id(s.at, MID) * 3, m2 = id(s.from, MID) * 3; for (let a = 0; a < 3; a++) rp[m + a] = p[m2 + a];
@@ -610,9 +622,11 @@ function Ribbon(secs, width, mat, opts = {}) {
       geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
     },
   };
-  R.sync();
+  R.sync(); if (Q.has('perf')) (window.__ribs ||= []).push(R);
   return R;
 }
+const shownChain = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+const colSig = boxes => { let h = boxes.length; for (const B of boxes) h += B.min.x + B.min.y * 3 + B.min.z * 7 + B.max.x * 11 + B.max.y * 13 + B.max.z * 17; return h; };   // changes when a box moves
 function collideP(p, q, k, boxes, r, fric) {
   for (const B of boxes) {
     const x = p[k], y = p[k + 1], z = p[k + 2];
@@ -2044,7 +2058,7 @@ async function makeSuitcase() {   // long to build: it hands the thread back bet
   const digitAng = d => -(d + .5) * Math.PI / 5 + DIAL_OFF, angDigit = a => Math.round(-(a - DIAL_OFF) * 5 / Math.PI - .5);   // digit d faces the window
   wheels.forEach(w => { w.ang = digitAng(w.val); w.spin.rotation.y = w.ang; });
   // ---- the Wizz Air bag tag: a paper strip looped round the carry handle; it settles once, then stays put (stiff thermal paper)
-  const tagW = .09, tagSecs = [], loopN = 10, hangN = 11, seg = .042, tx = .06;
+  const tagW = .126, tagSecs = [], loopN = 10, hangN = 11, seg = .0588, tx = .06;   // 40% over the first size, round the same handle
   for (let i = 0; i < loopN; i++) { const a = -Math.PI / 2 + i / (loopN - 1) * Math.PI * 2; tagSecs.push({ c: V(tx, HY + Math.sin(a) * .045, HZ + Math.cos(a) * .045), w: V(1, 0, 0) }); }
   const l0 = tagSecs[loopN - 1].c; for (let i = 1; i <= hangN; i++) tagSecs.push({ c: V(tx, l0.y + .01, l0.z + i * seg), w: V(1, 0, 0) });
   const tagLen = .045 * Math.PI * 2 + hangN * seg;
@@ -2974,7 +2988,8 @@ function makeMailer() {
       if (freeT > 1.6 && !fading) { fading = true; stripM.transparent = true; tween(700, e => stripM.opacity = 1 - e).then(() => { R.mesh.visible = false; tabProxy.visible = false; }); } }
     if (!R.mesh.visible) return;
     R.ftl = !done && k < n ? [0, k] : null;   // anchored where it is still glued down
-    R.step(dt); R.sync();
+    R.qt = grab || zip || done ? 0 : (R.qt || 0) + dt;
+    if (R.qt < 1.5) { R.step(dt); R.sync(); }   // left alone, the strip settles and then holds still (it only twitched along the glue line)
     const xf = k < n ? rest[k].x + .02 : -S; lipTop.reveal(xf); lipBot.reveal(xf); lipTop.update(dt); lipBot.update(dt);
     if (!grab) tabProxy.position.copy(R.centre(Math.max(1, k - 6), tmp));
   };
@@ -3576,7 +3591,8 @@ function build(i) {
   return builtP[i] ||= Promise.resolve().then(() => { tm = performance.now(); return makers[i](); }).then(L => tapePhotos(L, i).then(() => L)).then(L => {
     PT.push(['make', performance.now() - tm]); return nextFrame().then(() => L); }).then(L => { let tq = performance.now(); const lap = n => { const t = performance.now(); PT.push([n, t - tq]); tq = t; };
     if (!L.root.parent) parking.add(L.root);
-    L.root.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(opaqueAlpha); });
+    L.root.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { opaqueAlpha(m);
+      if (m.side === THREE.DoubleSide && (!m.depthWrite || o.geometry.type === 'PlaneGeometry')) m.forceSinglePass = true; }); });   // see-through and two-sided: one draw (three draws back then front, and rebuilds the material twice a frame); same look for a flat sheet or one that writes no depth
     if (i < makers.length - 1) shadowify(L.root);   // the record keeps its own lighting
     const hid = []; L.root.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } });   // parts shown later (a lid's inside, the glue) compile too
     try {
@@ -3741,14 +3757,14 @@ function frame(now) {
   if (sh) camera.position.add(sh);
   if (current || waiting) fitSunShadow((current || waiting).radius * 1.35);
   // the sun always casts (a toggle would recompile every shader); its map is only redrawn while it is lit, and when nothing is being moved
-  // by hand or by a tween (only the slow float), every other frame; under a photo being looked at, every fourth
+  // by hand or by a tween (only the slow float), every fourth frame; under a photo being looked at, every sixth
   const busy = spot.intensity > 0 || tweens.size > 0 || pointers.size > 0; shN++;
-  renderer.shadowMap.needsUpdate = (spot.intensity > 0 || sun.intensity > .05) && (insp ? shN % 4 === 0 : busy || shN % 2 === 0);
+  renderer.shadowMap.needsUpdate = (spot.intensity > 0 || sun.intensity > .05) && (insp ? shN % 6 === 0 : busy || shN % 4 === 0);
   if (routeMap && routeMap.covers && routeMap.covers()) { if (sh) camera.position.sub(sh); return; }   // a flight: the map covers the whole screen
   if (document.body.classList.contains('orders') && ++coverN > 8) { if (sh) camera.position.sub(sh); return; }   // under the order page's map: drawn a few times (shaders compile), then left alone
   const tr = performance.now(); renderer.clear(); renderer.render(scene, camera); if (Q.has('perf')) { if (performance.now() - tr > 60) console.log('perf render', Math.round(performance.now() - tr), current && current.title); const np = renderer.info.programs.length; if (np !== frame.np) { console.log('perf programs', frame.np, '>', np, current && current.title, renderer.info.programs.slice(frame.np || 0).map(p => p.name).join(','));
       if (Q.has('perfkey')) renderer.info.programs.slice(frame.np || 0).forEach(p => { const o = renderer.info.programs.find(q => q !== p && q.name === p.name); if (o) { const a = o.cacheKey.split(','), b = p.cacheKey.split(','); console.log('perf key', p.name, b.map((x, i) => x !== a[i] ? i + ':' + a[i] + '>' + x : '').filter(Boolean).join(' ').slice(0, 400)); } }); frame.np = np; } }
-  if (darkMat.opacity > .001 || inspectScene.children.length > 3) { renderer.clearDepth(); const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = 1; renderer.render(inspectScene, camera); renderer.toneMappingExposure = ex; }   // photos and inspected things keep their own exposure, true to the print
+  if (darkMat.opacity > .001 || inspectScene.children.length > 4) {   /* past its lights, target and dark plane: something is held */ renderer.clearDepth(); const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = 1; renderer.render(inspectScene, camera); renderer.toneMappingExposure = ex; }   // photos and inspected things keep their own exposure, true to the print
   if (sh) camera.position.sub(sh);
 }
 requestAnimationFrame(frame);
