@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227s';
+import { createRouteMap, STOPS, km } from './map.js?v=1227t';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -98,8 +98,8 @@ function sharedLamp(lamp, colour, dist, L, at) {
   const fn = () => { if (!L.root.parent) { lamp.intensity = 0; updaters.delete(fn); return; } at.getWorldPosition(lamp.position); };
   updaters.add(fn); return lamp;
 }
-inspectScene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.0));   // with iLight, about 1 on a face turned to her: a print shows its own colours
-const iLight = new THREE.DirectionalLight(0xffffff, 1.0); iLight.position.set(2, 3, 4); inspectScene.add(iLight, iLight.target);
+inspectScene.add(new THREE.HemisphereLight(0xffffff, 0x333333, Math.PI));   // with iLight, 1 on a face turned to her (three's lights carry no pi): a print shows its own colours
+const iLight = new THREE.DirectionalLight(0xffffff, Math.PI); iLight.position.set(2, 3, 4); inspectScene.add(iLight, iLight.target);
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -703,14 +703,14 @@ const motes = (() => { // snowfall in front of the backdrop; how much depends on
 })();
 // ---------------------------------------------------------------- backdrops: flat, blurred, more Christmas with every parcel
 const BG = [
-  { src: 'img/bg/0.jpg', pos: '50% 50%', b: .78, snow: 40, hemi: '#dfe7ef', sun: '#fff1df' },
-  { src: 'img/bg/1.jpg', pos: '50% 50%', b: .8, snow: 120, hemi: '#dfe8f2', sun: '#fff3e2' },
-  { src: 'img/bg/2.jpg', pos: '44% 50%', b: .8, snow: 200, hemi: '#e6e2ea', sun: '#ffead2' },
-  { src: 'img/bg/3.jpg', pos: '50% 50%', b: .7, snow: 230, hemi: '#eadfe6', sun: '#ffe6cc' },
-  { src: 'img/bg/4.jpg', pos: '50% 50%', b: .85, snow: 260, hemi: '#efe3d2', sun: '#ffe2bf' },
-  { src: 'img/bg/5.jpg', pos: '37% 50%', b: .92, snow: 300, hemi: '#f1dcc4', sun: '#ffd7a6' },
-  { src: 'img/bg/6.jpg', pos: '30% 50%', b: .92, snow: 320, hemi: '#f1d8c0', sun: '#ffd3a0' },
-  { src: 'img/bg/7.jpg', pos: '30% 50%', b: 1, snow: 160, hemi: '#f0d6bf', sun: '#ffd3a0' },
+  { src: 'img/bg/0.jpg', pos: '50% 50%', b: .78, snow: 40, hemi: '#e3e8ef', sun: '#fff6ec' },
+  { src: 'img/bg/1.jpg', pos: '50% 50%', b: .8, snow: 120, hemi: '#e3e9f0', sun: '#fff6ec' },
+  { src: 'img/bg/2.jpg', pos: '44% 50%', b: .8, snow: 200, hemi: '#e4e7ee', sun: '#fff4e8' },
+  { src: 'img/bg/3.jpg', pos: '50% 50%', b: .7, snow: 230, hemi: '#e6e6ed', sun: '#fff3e7' },
+  { src: 'img/bg/4.jpg', pos: '50% 50%', b: .85, snow: 260, hemi: '#e7e8e8', sun: '#fff2e4' },
+  { src: 'img/bg/5.jpg', pos: '37% 50%', b: .92, snow: 300, hemi: '#e7e6e4', sun: '#ffefde' },
+  { src: 'img/bg/6.jpg', pos: '30% 50%', b: .92, snow: 320, hemi: '#e7e5e3', sun: '#ffeedc' },
+  { src: 'img/bg/7.jpg', pos: '30% 50%', b: 1, snow: 160, hemi: '#e7e4e3', sun: '#ffeedc' },
 ];
 // (the backdrops are fetched by the preload, before she starts)
 const bgWrap = document.getElementById('bg'), bgEls = [...document.querySelectorAll('.bgl')];
@@ -3166,7 +3166,7 @@ async function makePhoto(n, o = {}) {
   const { ft, bt, w, h } = await photoTextures(n, o.small);
   const edge = std({ color: '#ece8de' });
   const frontM = new THREE.MeshPhysicalMaterial({ map: ft, roughness: .42, clearcoat: .35, clearcoatRoughness: .3, bumpMap: paperGrain(), bumpScale: .5 });   // lustre paper: a fine pebble, a soft sheen
-  if (o.small) Object.assign(frontM, { emissive: new THREE.Color(0xffffff), emissiveMap: ft, emissiveIntensity: .2 });   // on a parcel in the dark set: kept readable
+  Object.assign(frontM, { emissive: new THREE.Color(0xffffff), emissiveMap: ft, emissiveIntensity: o.small ? .2 : .35 });   // in the dark set its own colours carry it, not the set's lights (gone once she holds it)
   if (o.glint) addSheen(frontM, .35);
   const ear = n === CODE_PHOTO && !o.small, geo = new THREE.BoxGeometry(w, h, .003, ear ? 28 : 16, ear ? 28 : o.small ? 16 : 1, 1);
   bowPrint(geo, w); if (ear) dogEar(geo, w, h); else geo.computeVertexNormals();
@@ -3238,7 +3238,7 @@ function tapeStrip(kind, len, wid) {   // one torn length of tape, in cm
   const m = plane(len, wid, mat); return m;
 }
 async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, slide, W, H }
-  const ph = await makePhoto(t.n, { small: true, glint: true }), sc = t.long * .8 / 1.5; ph.scale.setScalar(sc);
+  const ph = await makePhoto(t.n, { small: true, glint: true }), sc = t.long * .64 / 1.5; ph.scale.setScalar(sc);
   const pw = ph.userData.w * sc, phh = ph.userData.h * sc, g = new THREE.Group(); g.add(ph);
   const out = { g, photo: ph, strips: [], slide: 0, W: pw, H: phh };
   if (t.style === 'pouch' || t.style === 'window') {
@@ -3363,7 +3363,7 @@ function inspect(obj, meta) {
     if (obj.parent) inspectScene.attach(obj); else inspectScene.add(obj);
     const fm = obj.userData.frontM, e0 = fm ? fm.emissiveIntensity : 0;   // a print off a parcel loses its glow in her hands, so it shows its own colours
     const d = 1.9;
-    const fit = Math.min(viewHeightAt(d) * .62 / obj.userData.h, viewWidthAt(d) * .82 / obj.userData.w) * (obj.userData.frontM ? .8 : 1);   // photos a fifth smaller
+    const fit = Math.min(viewHeightAt(d) * .62 / obj.userData.h, viewWidthAt(d) * .82 / obj.userData.w)
     const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion);
     const target = camera.position.clone().addScaledVector(fwd, d);
     const p0 = obj.position.clone(), s0 = obj.scale.x, q0 = obj.quaternion.clone(), q1 = camera.quaternion.clone();
@@ -3622,8 +3622,8 @@ async function run(startAt = 0) {
     // a new place: the opened parcel flies the leg first (the route tile opens over the screen and the place changes under it);
     // only then, at the new stop, is what was inside taken out
     if (routeMap && STOP_OF[i + 1] !== STOP_OF[i]) { setHint(''); await routeMap.fly(STOP_OF[i], () => { setBackdrop(i + 1, true); const st = STOPS[STOP_OF[i + 1]]; document.getElementById('order-title').textContent = st.t; document.getElementById('order-place').textContent = st.r; }).catch(e => console.warn('route', e)); await wait(300); }
+    if (STAGE_KEYS[i] === 'case') { setHint(''); await deliverReport(); }   // the steel case has landed in Milano: delivered and reported at the terminal
     await cur.anchorReveal(); if (next) showTaped(next);
-    if (STAGE_KEYS[i] === 'crate') { setHint(''); await wait(300); await deliverReport(); }   // the steel case is out of the crate: delivered and reported at the terminal
     setBackdrop(i + 1); await dive(cur, next);
     cur = next;
   }
