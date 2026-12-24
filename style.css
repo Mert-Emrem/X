@@ -158,6 +158,11 @@ body.dark #darkbg { opacity: 1; }
 #route-leg .km { font-family: var(--f-num); font-weight: 300; font-size: 30px; line-height: 1.05; }
 #route-leg .to { text-align: right; }
 #route-leg .to b { display: block; font-family: var(--f-title); font-weight: 400; font-size: 24px; }
+/* the map's words are larger everywhere but on the order page, where the map sits behind the order */
+body:not(.orders) #route-labels .rl { font-size: 17px; }
+body:not(.orders) #route-leg .kick { font-size: 13.5px; }
+body:not(.orders) #route-leg .km { font-size: 38px; }
+body:not(.orders) #route-leg .to b { font-size: 30px; }
 #card-t { font-family: var(--f-card); font-stretch: var(--card-stretch); font-weight: 300; font-size: 21px; letter-spacing: .34em; text-transform: uppercase; }
 #card-s { font-family: var(--f-card); font-stretch: var(--card-stretch); font-weight: 300; font-size: 9px; letter-spacing: .3em; text-transform: uppercase; white-space: pre; margin-top: 8px; color: rgba(233,239,243,.85); }
 
@@ -340,6 +345,18 @@ body.orders #hud > :not(#route), body.orders #hud::before, body.orders #hud::aft
 .od-lk .scroll { grid-column: 2 / 4; }
 .od-lk .od-w { align-self: stretch; box-shadow: inset -3px 0 0 rgba(233,239,243,.2); }
 .od-lk .od-no .ic { opacity: .6; }
+/* while she is choosing, the list is drawn larger; it settles to the normal size once the order is taken */
+.od.swap > .od-h, .od.swap > .od-cols, .od.swap > .od-cat, .od.swap > .od-row { opacity: 0; transition-duration: .17s; }
+.od.pick .od-h { font-size: 40px; margin-bottom: 18px; }
+.od.pick .od-cols, .od.pick .od-row { grid-template-columns: 60px minmax(0, 1fr) 66px 98px; }
+.od.pick .od-cols .tag { font-size: 10.5px; padding: 4px 5px 3px; }
+.od.pick .od-cat { margin-top: 7px; padding: 6px 10px 5px 6px; font-size: 18px; gap: 9px; }
+.od.pick .od-cat .ic { width: 20px; height: 20px; }
+.od.pick .od-cat b { font-size: 18px; }
+.od.pick .od-row { margin-top: 12px; margin-bottom: 9px; padding: 11px 0 11px 6px; font-size: 18px; }
+.od.pick .od-no .ic { width: 14px; height: 14px; }
+.od.pick .od-no .num, .od.pick .od-l, .od.pick .od-w { font-size: 16px; }
+.od.pick .od-l .like-i { width: 15px; height: 15px; }
 .od:not(.pick) .od-lk { display: none; }
 #od-row.fr::before { inset: -7px -7px -7px -5px; }
 .od-artf { width: 50%; margin: 14px auto 8px; }

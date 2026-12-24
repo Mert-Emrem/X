@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227q';
+import { createRouteMap, STOPS, km } from './map.js?v=1227r';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -16,8 +16,8 @@ const CONFIG = {
 // the photos: img/photos/p01.jpg to p19.jpg (small copies for the parcels in img/photos/t/)
 // what is written on the back of each, by its number; \n starts a new line. Latin and Cyrillic both work
 const BACKS = {
-  1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: '',
-  11: '', 12: '', 13: '', 14: '', 15: '', 16: '', 17: '', 18: '', 19: '',
+  1: 'Our first Christmas!', 2: 'Moments before disaster (all you can eat sushi)', 3: 'What this whole thing is a reference to ig', 4: 'On our way to Firenze', 5: 'YO LOOK!', 6: 'My favorite pic of us ever', 7: 'Bustin the move of the year', 8: "Can't wait to watch something with a little less drama here", 9: 'Rawr!', 10: '',
+  11: '', 12: 'Greetings from Gevrek', 13: "You looked really cool here, that's it", 14: 'Aphrodite at her natural habitat', 15: 'The point', 16: 'Şirin in Şirince', 17: 'My favorite workout', 18: "Except it doesn't count as workout because you weigh nothing", 19: 'Flora if she was born 70 million years ago',
 };
 // the photo that falls out of each parcel once it is open; every other photo is taped to the outside of a parcel, from the crate in,
 // and is lost if she opens the parcel without taking it
@@ -36,7 +36,7 @@ const TAPED = {
   2: [{ style: 'window', face: 'right', u: 0, v: 0, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'bottom', u: 0, v: 0, long: 22 }],
   3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: .5, v: .1, long: 20 }],
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
-  5: [{ style: 'envelope', face: 'right', u: .5, v: -.5, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
+  5: [{ style: 'envelope', face: 'right', u: .5, v: -.4, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
   6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 7.5, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 7.5, rot: -.05 }],
 };
 { const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
@@ -538,7 +538,7 @@ function Ribbon(secs, width, mat, opts = {}) {
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.userData.noCast = true;   // cloth lies a hair off its surface: casting it striped itself with shadow acne
   const R = {
     rows: RR, mid: MID, ftl: null, ftlKeep: .9, ftlPasses: 3, lateCollide: !!opts.lateCollide, n, N, p, q, tg, w, ks, mesh, secs, width, off, id, frozen: !!opts.frozen, colliders: opts.colliders || [], fric: opts.fric ?? .35, collide: true,
-    grav: opts.grav ?? 26, notch: opts.notch || [], bob: null, rad: opts.rad ?? .006,
+    grav: opts.grav ?? 26, notch: opts.notch || [], bob: null, rad: opts.rad ?? .006, selfR: opts.self || 0,
     // weight: velocity kept per substep (lower = more air drag), solver passes (more = stiffer), and how fast a held point catches up with the finger
     damp: opts.damp ?? .955, iters: opts.iters ?? 10, follow: opts.follow ?? .2, sub: opts.sub ?? 2,
     pin(s, x, y, z, W, hard = true, k = 1) { for (let r = 0; r < RR; r++) { const i = id(s, r), o = off(r); tg[i * 3] = x + W.x * o; tg[i * 3 + 1] = y + W.y * o; tg[i * 3 + 2] = z + W.z * o;
@@ -578,6 +578,16 @@ function Ribbon(secs, width, mat, opts = {}) {
             if (l > b.len) { const wa = w[b.at] * .35, wsum = wa + 1, f = (l - b.len) / l / wsum; p[a] += dx * f * wa; p[a + 1] += dy * f * wa; p[a + 2] += dz * f * wa; b.p[0] -= dx * f; b.p[1] -= dy * f; b.p[2] -= dz * f; }
           }
           if (this.collide && (it === this.iters - 1 || !this.lateCollide)) { for (let i = 0; i < N; i++) if (w[i]) collideP(p, q, i * 3, this.colliders, this.rad, this.fric); if (b) collideP(b.p, b.q, 0, this.colliders, b.rad, .2); }
+        }
+        if (this.selfR) { // self collision: sections far apart along the strip may not pass through each other (a dropped length lies on top)
+          const D = this.selfR * 2, D2 = D * D;
+          for (let a = 0; a < n; a++) { const ia = id(a, MID), ka = ia * 3;
+            for (let b2 = a + 4; b2 < n; b2++) { const ib = id(b2, MID), kb = ib * 3, wa = w[ia], wb = w[ib], ws = wa + wb; if (!ws) continue;
+              const dx = p[kb] - p[ka], dy = p[kb + 1] - p[ka + 1], dz = p[kb + 2] - p[ka + 2], d2 = dx * dx + dy * dy + dz * dz; if (d2 >= D2) continue;
+              const l = Math.sqrt(d2) || 1e-6, f = (D - l) / l / ws;
+              for (let r = 0; r < RR; r++) { const A = id(a, r) * 3, B = id(b2, r) * 3;
+                if (w[id(a, r)]) { p[A] -= dx * f * wa; p[A + 1] -= dy * f * wa; p[A + 2] -= dz * f * wa; }
+                if (w[id(b2, r)]) { p[B] += dx * f * wb; p[B + 1] += dy * f * wb; p[B + 2] += dz * f * wb; } } } }
         }
         if (this.ftl) { // the strip can't stretch: from the anchored section hi down to lo, each link is cut back to its rest length
           const [lo, hi, dir = 1] = this.ftl;
@@ -943,8 +953,14 @@ async function makeContainer() {
   L.anchor.position.set(0, -H / 2 + .67, D / 2 - 1.5); L.anchor.scale.setScalar(.6); f.add(L.anchor);   // the crate on the timber floor, on its skids
   L.gesture = () => { const h = handles.find(x => !x.done); return h && { a: h.proxy.getWorldPosition(V()) }; };
   let resolveOpen; L.opened = new Promise(r => resolveOpen = r);
+  // the first handle she touches brings the view in towards the doors (not all the way); once every handle is up it goes back out
+  let zoomed = false;
+  const zoomDoors = on => { const tok = L.zoomTok = {}, r0 = L.radius, l0 = L.lookY;
+    const hy = handles.reduce((a, h) => a + h.proxy.getWorldPosition(V()).y, 0) / handles.length;
+    turnTo(L, on ? .22 : .55, 750); return tween(750, k => { if (L.zoomTok !== tok) return; L.radius = lerp(r0, on ? 2.35 : 3.7, k); L.lookY = lerp(l0, on ? hy * .8 : 0, k); }, ease.inOut); };
   async function liftHandle(h) {
     if (h.done) return; h.done = true; L.interactive = L.interactive.filter(p => p !== h.proxy); h.mats.forEach(sheenOff);
+    if (!zoomed) { zoomed = true; zoomDoors(true); }
     haptic(); SFX.tick(.4);
     await tween(160, k => { h.cat.rotation.x = -1.7 * k; }, ease.out);   // the retainer's catch flips up
     await tween(260, k => { h.hp.rotation.x = -1.42 * k; }, ease.out);   // the handle comes out of the retainer
@@ -952,7 +968,7 @@ async function makeContainer() {
     const turn = h.inner && !h.outer.done ? 25 * Math.PI / 180 : h.turn;   // an inner handle turned first stops short, so the outer one can still swing past it
     await tween(340, k => { h.rod.rotation.y = h.s * turn * k; }, h.inner ? ease.out : ease.back);   // and turns the rod: the cams leave their keepers
     burst(fine, h.hp.getWorldPosition(V()), 8, '#9a5a2e', .4, .3, 1, 3, .05);
-    if (handles.every(x => x.done) && !L.opening) { L.opening = true; openDoors(); }
+    if (handles.every(x => x.done) && !L.opening) { L.opening = true; zoomDoors(false); openDoors(); }
   }
   async function openDoors() {
     setHint(''); await wait(350);
@@ -1166,7 +1182,7 @@ async function makeCrate() {
   // screws: she turns each one with a sideways rub or a circle round it, or holds it to have it spin out; about two and a half turns frees it
   const TURNS = 2.5, FULL = TURNS * 2 * Math.PI, RISE = .11, screws = [];
   L.screws = screws;
-  const PROUD = .013;   // the screws already stand a little proud of the lid: no flicker against the wood, and they look half undone
+  const PROUD = .028;   // the screws already stand proud of the lid: no flicker against the wood, and they look half undone
   const head = new THREE.LatheGeometry([new THREE.Vector2(0, -.028), new THREE.Vector2(.011, -.028), new THREE.Vector2(.034, -.004), new THREE.Vector2(.034, 0), new THREE.Vector2(0, 0)], 24);
   // (points listed bottom to top so the faces point outward: the other order turned the head inside out, its flat top facing down)
   const thread = (() => { const pts = []; for (let i = 0; i <= 120; i++) { const a = i / 120 * 14 * Math.PI; pts.push(V(Math.cos(a) * .012, -.03 - i / 120 * .14, Math.sin(a) * .012)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, .0035, 5); })();
@@ -1178,10 +1194,10 @@ async function makeCrate() {
   const sinkM = new THREE.MeshStandardMaterial({ map: holeT, transparent: true, depthWrite: false, roughness: .95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   for (const sz of [1, -1]) for (const sx of [-1, 1]) {
     const p = V(sx * .62, lidTop + .004, sz * (D / 2 - bw / 2 - .1)), m = addSheen(cStd('#e4e9ec', .24, .9), 0), dm = cStd('#111417', .6, .4), g = cGrp(lid, p.x, p.y + PROUD, p.z), spin = cGrp(g);
-    g.scale.setScalar(1.35);   // a size up from life, so they read on a phone; bright bare steel against the board
+    g.scale.setScalar(1.8);   // well up from life, so they read on a phone; bright bare steel against the board
     cAdd(spin, head, m); cAdd(spin, CY(.009, .15, 10), m, 0, -.1, 0); cAdd(spin, thread, m);
     cAdd(spin, new THREE.BoxGeometry(.042, .004, .008), dm, 0, -.0017, 0); cAdd(spin, new THREE.BoxGeometry(.008, .004, .042), dm, 0, -.0016, 0);
-    const sk = cAdd(lid, new THREE.CircleGeometry(.056, 28), sinkM, p.x, p.y + .003, p.z); sk.rotation.x = -Math.PI / 2; sk.renderOrder = 1; sk.visible = false;   // countersink and bore, shown once the screw is out (it is drawn in front, so it would cover the head)
+    const sk = cAdd(lid, new THREE.CircleGeometry(.072, 28), sinkM, p.x, p.y + .003, p.z); sk.rotation.x = -Math.PI / 2; sk.renderOrder = 1; sk.visible = false;   // countersink and bore, shown once the screw is out (it is drawn in front, so it would cover the head)
     const proxy = hitProxy(.2); proxy.position.copy(p); lid.add(proxy);
     const s = { p, m, dm, g, spin, sk, proxy, prog: 0, shown: 0, half: 0, state: 'in', auto: false, drag: null, hold: 0 };
     proxy.userData.down = (hit, ev) => {
@@ -1338,7 +1354,7 @@ function Tape(path, width, mat, opts = {}) {
     let W = nrm[i].clone().cross(T).normalize(); if (prevW && W.dot(prevW) < 0) W.negate(); prevW = W;
     return { c, w: W };
   });
-  const R = Ribbon(secs, width, mat, { colliders: opts.colliders || [], fric: .3, bend: .85, damp: .94, iters: 14, uvSwap: true, vScale: opts.vScale ?? .12 });
+  const R = Ribbon(secs, width, mat, { colliders: opts.colliders || [], fric: .3, bend: .85, damp: .94, iters: 14, uvSwap: true, vScale: opts.vScale ?? .12, self: opts.self ?? .008 });
   const n = R.n, rest = secs.map(s => s.c.clone());
   // the printed face on top, the backing underneath: the same moving strip drawn twice, front faces in print, back faces in beige paper
   mat.side = THREE.FrontSide;
@@ -1417,7 +1433,11 @@ function Tape(path, width, mat, opts = {}) {
     },
     down(hit, ev) {
       const s = Math.floor(R.mesh.geometry.index.array[hit.faceIndex * 3] / RROWS);
-      if (s >= this.k && s <= this.h) { haptic(6); SFX.tick(.08); return false; }   // still stuck down here
+      if (s >= this.k && s <= this.h) {   // still stuck down here, unless a loose length lies close by: then that is what she meant
+        const lp = f_local(hit.point); let best = -1, bd = .09;
+        for (let t = 0; t < n; t++) if (t < this.k || t > this.h) { const d = R.centre(t).distanceTo(lp); if (d < bd) { bd = d; best = t; } }
+        if (best >= 0) return this.start(best, hit.point);
+        haptic(6); SFX.tick(.08); return false; }
       return this.start(s, hit.point);
     },
     move(rc, toLocal) { if (!this.grab) return; const w = V(); if (rc.ray.intersectPlane(this.grab.plane, w)) this.grab.hand.copy(toLocal(w)); },
@@ -3123,11 +3143,20 @@ async function photoTextures(n, small = false) {
     for (let r = -12; r < 50; r++) for (let q = -6; q < 14; q++) x2.fillText('PHOTO PAPER', q * 230 + (r % 2) * 115, r * 56); x2.restore();
     const m = Math.min(W_, H_) * .09, unit = Math.sqrt(W_ * H_);
     x2.fillStyle = '#1f2a55'; x2.textBaseline = 'alphabetic';
-    const leg = n === CODE_PHOTO ? Math.min(w, h) * DOG_EAR * Math.SQRT2 / k : 0, top = leg * 1.2;   // the dog-ear's edge, in px from the corner
-    let fs = unit * .068, lines;
-    for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < (H_ - top) * .8 || fs < 20) break; fs *= .9; }
-    x2.save(); x2.translate(m, top + m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
-    if (n === CODE_PHOTO) { x2.save(); x2.font = HAND(leg * .58); x2.translate(leg * .02, leg * .52); x2.rotate(-.05); x2.fillText(LOCK_CODE, 0, 0); x2.restore(); }
+    const leg = n === CODE_PHOTO ? Math.min(w, h) * DOG_EAR * Math.SQRT2 / k : 0, top = leg * 1.4;   // the dog-ear's edge, in px from the corner
+    if (n === CODE_PHOTO) {   // the code, large, where the caption would go; the caption, small, on the folded corner
+      x2.save(); x2.font = HAND(Math.min(unit * .26, (H_ - top) * .6)); x2.textAlign = 'center'; x2.translate(W_ / 2, top + (H_ - top) * .62); x2.rotate(-.03); x2.fillText(LOCK_CODE, 0, 0); x2.restore();
+      const fit = cf => { x2.font = HAND(cf); const out = []; let line = '';   // each line only as wide as the corner is at its height
+        for (const wd of (p.back || '').split(/\s+/).filter(Boolean)) { const tryL = line ? line + ' ' + wd : wd, room = leg * 1.02 - (out.length + 1) * cf * 1.02;
+          if (line && x2.measureText(tryL).width > room) { out.push(line); line = wd; } else line = tryL; }
+        if (line) out.push(line); return out; };
+      let cf = leg * .24, cl = fit(cf); while ((cl.length * cf * 1.02 > leg * .92 || cl.some((l, i) => x2.measureText(l).width > leg * 1.02 - (i + 1) * cf * 1.02)) && cf > leg * .08) cl = fit(cf *= .9);
+      x2.save(); x2.translate(leg * .04, leg * .03 + cf * .85); x2.rotate(-.02); cl.forEach((l, i) => x2.fillText(l, 0, i * cf * 1.02)); x2.restore();
+    } else {
+      let fs = unit * .1, lines;
+      for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < (H_ - top) * .8 || fs < 20) break; fs *= .9; }
+      x2.save(); x2.translate(m, top + m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
+    }
   }
   const ft = tex(c), bt = tex(bc); [ft, bt].forEach(t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
   return { ft, bt, w, h };
@@ -3249,22 +3278,34 @@ async function tapePhotos(L, stage) {
   L.solids = solids; L.taped = [];
   const rc = new THREE.Raycaster(), ab = v => V(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
   for (const t of slots) {
-    const [n, u, v] = FACES[t.face];
-    const o = c.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, t.u * ab(u).dot(size) / 2).addScaledVector(v, t.v * ab(v).dot(size) / 2);
-    rc.set(f.localToWorld(o.clone()), n.clone().negate().transformDirection(f.matrixWorld));
-    const hit = rc.intersectObjects(solids, false)[0];
-    const p = hit ? f.worldToLocal(hit.point.clone()) : o.addScaledVector(n, -2);
     const h = await tapedHolder(t); Object.assign(t, h);
-    { // kept inside its face, with a margin: never hanging over an edge
-      const side = Math.abs(Math.sin(t.rot || 0)) > .7, fw = (side ? h.H : h.W) * cm / 2, fh = (side ? h.W : h.H) * cm / 2, mg = cm * 1.5;
-      const lu = Math.max(0, ab(u).dot(size) / 2 - fw - mg), lv = Math.max(0, ab(v).dot(size) / 2 - fh - mg), d = p.clone().sub(c), du = d.dot(u), dv = d.dot(v);
-      p.addScaledVector(u, clamp(du, -lu, lu) - du).addScaledVector(v, clamp(dv, -lv, lv) - dv); }
-    { let top = -Infinity, mid = null; for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [-1, 0], [1, 0]]) {
-        const q = p.clone().addScaledVector(n, 2).addScaledVector(u, a * h.W * cm / 2).addScaledVector(v, b * h.H * cm / 2);
+    t.rot ??= (Math.random() - .5) * .08;
+    { // its outline in cm, as it lies on the face (turned by rot), and for a print that slides out, the strip it slides over too
+      h.g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(h.g), cr = Math.cos(t.rot), sr = Math.sin(t.rot);
+      const turn = (x, y) => [x * cr - y * sr, x * sr + y * cr], box = pts => { const us = pts.map(q => q[0]), vs = pts.map(q => q[1]); return [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)]; };
+      const corners = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => turn(x, y));
+      t.foot = box(corners(bb.min.x, bb.max.x, bb.min.y, bb.max.y));
+      const pw = h.photo.userData.w * h.photo.scale.x, ph = h.photo.userData.h * h.photo.scale.y, py = h.photo.position.y;
+      t.sweep = h.slide ? box([...corners(bb.min.x, bb.max.x, bb.min.y, bb.max.y), ...corners(-pw / 2, pw / 2, py - ph / 2 + h.slide, py + ph / 2 + h.slide)]) : t.foot; }
+    const seat = (uF, vF, step = 12, face = t.face) => {   // where it goes on its face: inside the face with a margin, and lifted onto the highest point under it
+      const [n, u, v] = FACES[face], hu = ab(u).dot(size) / 2, hv = ab(v).dot(size) / 2, mg = 1.5;
+      const [u0, u1, v0, v1] = t.foot.map(x => x * cm);
+      const lim = (x, lo, hi) => lo > hi ? (lo + hi) / 2 : clamp(x, lo, hi);
+      const du = lim(uF * hu, -hu + mg * cm - u0, hu - mg * cm - u1), dv = lim(vF * hv, -hv + mg * cm - v0, hv - mg * cm - v1);
+      const p = c.clone().addScaledVector(u, du).addScaledVector(v, dv);
+      let top = -Infinity, low = Infinity, miss = 0;
+      const na = clamp(Math.ceil((u1 - u0) / cm / 1.2), 4, step), nb = clamp(Math.ceil((v1 - v0) / cm / 1.2), 4, step);   // about every 1.2 cm under it
+      for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) {
+        const q = p.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, u0 + (u1 - u0) * a / na).addScaledVector(v, v0 + (v1 - v0) * b / nb);
         rc.set(f.localToWorld(q), n.clone().negate().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(solids, false)[0];
-        if (hq) { const hd = f.worldToLocal(hq.point.clone()).dot(n); top = Math.max(top, hd); if (!a && !b) mid = hd; } }
-      if (top > -Infinity) p.addScaledVector(n, Math.min(top, (mid ?? top) + cm * 1.4) - p.dot(n)); }   // over small ribs, not up onto a frame beam
-    h.g.scale.setScalar(cm); h.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n)); h.g.rotateZ(t.rot || (Math.random() - .5) * .08);
+        if (!hq) { miss++; continue; } const hd = f.worldToLocal(hq.point.clone()).dot(n); top = Math.max(top, hd); low = Math.min(low, hd); }
+      if (top > -Infinity) p.addScaledVector(n, top - p.dot(n)); else p.addScaledVector(n, ab(n).dot(size) / 2 + c.dot(n) - p.dot(n));
+      return { p, n, u, v, rise: (top - low) / cm, miss };   // rise: how far, in cm, the lowest point under it is below where it sits
+    };
+    L.seat = L.seat || {}; L.seat[t.n] = seat;
+    const { p, n, u, v } = seat(t.u, t.v);
+    h.g.scale.setScalar(cm); h.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n)); h.g.rotateZ(t.rot);
+    h.g.traverse(o => { if (!o.isMesh) return; o.renderOrder = 2; [].concat(o.material).forEach(m => { m.polygonOffset = true; m.polygonOffsetFactor = Math.min(m.polygonOffsetFactor, -6); m.polygonOffsetUnits = Math.min(m.polygonOffsetUnits, -6); }); });   // over the stencils sprayed on the same face, never under them
     h.g.position.copy(p).addScaledVector(n, cm * .05); f.add(h.g); h.g.visible = false; (L.tapedAll ||= []).push(t);   // shown once it is out of the parcel round it, or it pokes through that one's floor
     const hit_ = plane(h.W + 1, h.H + 1, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0, .5);
     hit_.userData.proxy = true; hit_.userData.taped = t; h.g.add(hit_); t.hit = hit_;
@@ -3574,12 +3615,13 @@ async function run(startAt = 0) {
     if (!next) break;
     await wait(300);
     for (const n of DROPS[i] || []) await dropPhoto(n, cur.anchor.getWorldPosition(V()));
-    if (i === makers.length - 2) { setHint(''); await wait(400); await deliverReport(); await showResults(); await wait(300); }   // the last parcel is open: the delivery is reported first, then what was in it
+    if (i === makers.length - 2) { setHint(''); await wait(400); await showResults(); await wait(300); }   // the last parcel is open: the results, then what was in it
     cur.active = false;
     // a new place: the opened parcel flies the leg first (the route tile opens over the screen and the place changes under it);
     // only then, at the new stop, is what was inside taken out
     if (routeMap && STOP_OF[i + 1] !== STOP_OF[i]) { setHint(''); await routeMap.fly(STOP_OF[i], () => { setBackdrop(i + 1, true); const st = STOPS[STOP_OF[i + 1]]; document.getElementById('order-title').textContent = st.t; document.getElementById('order-place').textContent = st.r; }).catch(e => console.warn('route', e)); await wait(300); }
     await cur.anchorReveal(); if (next) showTaped(next);
+    if (STAGE_KEYS[i] === 'crate') { setHint(''); await wait(300); await deliverReport(); }   // the steel case is out of the crate: delivered and reported at the terminal
     setBackdrop(i + 1); await dive(cur, next);
     cur = next;
   }
@@ -3670,7 +3712,7 @@ function governor(ms) {
   const pr = renderer.getPixelRatio();
   if (med > 40 && pr > 1.25) { renderer.setPixelRatio(Math.max(1.25, pr - .25)); gov.wait = 60; }
 }
-let coverN = 0;
+let coverN = 0, shN = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   governor(now - lastT);
@@ -3699,7 +3741,11 @@ function frame(now) {
   const sh = shake > .001 ? V((Math.random() - .5) * shake, (Math.random() - .5) * shake, 0) : null; shake *= Math.pow(.02, dt);
   if (sh) camera.position.add(sh);
   if (current || waiting) fitSunShadow((current || waiting).radius * 1.35);
-  renderer.shadowMap.needsUpdate = spot.intensity > 0 || sun.intensity > .05;   // the sun always casts (a toggle would recompile every shader); its map is only redrawn while it is lit
+  // the sun always casts (a toggle would recompile every shader); its map is only redrawn while it is lit, and when nothing is being moved
+  // by hand or by a tween (only the slow float), every other frame; under a photo being looked at, every fourth
+  const busy = spot.intensity > 0 || tweens.size > 0 || pointers.size > 0; shN++;
+  renderer.shadowMap.needsUpdate = (spot.intensity > 0 || sun.intensity > .05) && (insp ? shN % 4 === 0 : busy || shN % 2 === 0);
+  if (routeMap && routeMap.covers && routeMap.covers()) { if (sh) camera.position.sub(sh); return; }   // a flight: the map covers the whole screen
   if (document.body.classList.contains('orders') && ++coverN > 8) { if (sh) camera.position.sub(sh); return; }   // under the order page's map: drawn a few times (shaders compile), then left alone
   const tr = performance.now(); renderer.clear(); renderer.render(scene, camera); if (Q.has('perf')) { if (performance.now() - tr > 60) console.log('perf render', Math.round(performance.now() - tr), current && current.title); const np = renderer.info.programs.length; if (np !== frame.np) { console.log('perf programs', frame.np, '>', np, current && current.title, renderer.info.programs.slice(frame.np || 0).map(p => p.name).join(','));
       if (Q.has('perfkey')) renderer.info.programs.slice(frame.np || 0).forEach(p => { const o = renderer.info.programs.find(q => q !== p && q.name === p.name); if (o) { const a = o.cacheKey.split(','), b = p.cacheKey.split(','); console.log('perf key', p.name, b.map((x, i) => x !== a[i] ? i + ':' + a[i] + '>' + x : '').filter(Boolean).join(' ').slice(0, 400)); } }); frame.np = np; } }
@@ -3916,13 +3962,16 @@ odRow.addEventListener('click', openOrder);
 odEl.querySelectorAll('.od-lk').forEach(r => r.addEventListener('click', () => { SFX.tick(.1); if (navigator.vibrate) navigator.vibrate([6, 40, 6]); }));   // sealed: a dull tick and nothing more
 odRow.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') openOrder(); });
 async function openOrder() {
-  if (!odEl.classList.contains('pick')) return;
+  if (!odEl.classList.contains('pick') || odEl.classList.contains('swap')) return;
   uiSnd('select', .5); uiSnd('data', .3, .15); if (navigator.vibrate) navigator.vibrate(8);
+  // as with Inspect Cargo: the large list clears quickly, a beat of nothing but the backdrop, then the order draws in at its normal size
+  odEl.classList.add('swap'); await wait(380);
   const cats = odEl.querySelectorAll('.od-cat');   // the order moves from Available to Selected
   cats[0].after(odRow); cats[0].querySelector('b span').textContent = 1; cats[1].querySelector('b span').textContent = 0;
-  stagger(odKids(':scope > .od-tabs, .od-or, .od-card, .od-conn, .od-from, .od-dist, .od-haz, .od-to, .od-del, .od-cond, :scope > #od-go, :scope > .od-hud'), 55, 160);
   odEl.classList.remove('pick'); document.body.classList.add('orders'); document.getElementById('hud').classList.remove('hidden');
   orderTaken = new Promise(r => takeOrder = r);
+  stagger(odKids(':scope > .od-h, :scope > .od-cols, :scope > .od-cat, :scope > #od-row, :scope > .od-tabs, .od-or, .od-card, .od-conn, .od-from, .od-dist, .od-haz, .od-to, .od-del, .od-cond, :scope > #od-go, :scope > .od-hud'), 45, 60);
+  odEl.classList.remove('swap');
   const m = await routeMapP; if (m) m.overview(mapWindow());
   await wait(400); begin(0);   // the first parcels are built behind the map while she reads, so taking the order does not wait for them
 }
@@ -3971,4 +4020,4 @@ if (DEBUG_STAGE !== null) {
   addEventListener('unhandledrejection', e => { document.body.dataset.err = (document.body.dataset.err || '') + ' | rej ' + (e.reason && (e.reason.stack || e.reason.message || e.reason)); });
   setInterval(() => { document.body.dataset.state = `cur=${current && current.title} trans=${transitioning} insp=${!!insp} photos=${collected.size}`; }, 200);
 }
-window.__dbg = { get current() { return current; }, setOpacity, photoTextures, PHOTOS, makePhoto, inspect, get collected() { return collected.size; }, updaters, camera, scene, run, renderer, V: THREE.Vector3, placeCamera, RC: THREE.Raycaster, initAudio, songLevel, get song() { return { gain: songGain && songGain.gain.value, t: ac && ac.currentTime, state: ac && ac.state }; } };
+window.__dbg = { get current() { return current; }, setOpacity, photoTextures, PHOTOS, makePhoto, inspect, get collected() { return collected.size; }, updaters, camera, scene, run, renderer, V: THREE.Vector3, placeCamera, build, RC: THREE.Raycaster, initAudio, songLevel, get song() { return { gain: songGain && songGain.gain.value, t: ac && ac.currentTime, state: ac && ac.state }; } };

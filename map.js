@@ -206,7 +206,7 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
     const p = new THREE.Vector3(); ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p); look(x - (p.x - x), z - (p.z - z), d);
   }
   // marks keep their size on screen: scale them with the camera distance
-  const markScale = () => { const s = cam.position.y / 260; pins.forEach(p => p.scale.setScalar(s)); marker.scale.setScalar(s * 1.1); lineW = .16 * s;
+  const markScale = () => { const s = cam.position.y / 260; pins.forEach((p, i) => p.scale.setScalar(i === pins.length - 1 && !liftK ? s * 1.5 : s));   // the Duomo is drawn larger once the map has left the order page marker.scale.setScalar(s * 1.1); lineW = .16 * s;
     if (icons) { const k = ICON_PX * 2 * cam.position.y / Math.cos(TILT) * Math.tan(cam.fov / 2 * D2R) / H(); iconG.children.forEach(m => m.scale.setScalar(k)); } };
   const v = new THREE.Vector3();
   let clipK = 0, docking = false;
@@ -332,6 +332,7 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
     tileLook(x, z, tileD()); markScale(); route(i, 0); range.visible = false; clip(0); lab.style.display = 'none'; layer.classList.add('on', 'tile'); draw(); }
   const api = {
     STOPS, show, timeScale,
+    covers: () => shown && !over && clipK > .999,   // the map fills the whole screen, opaque: nothing under it needs drawing
     blocks: () => vox ? vox.stats() : null,   // instances drawn now, and the block size in cells
     hide() { shown = false; over = null; layer.classList.remove('on'); },
     // the whole route over the whole screen, before the order is taken (the order page). cy: where its middle sits, 0 top to 1 bottom
@@ -348,7 +349,7 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
     // from the overview down into the tile, on stop i (the order is taken)
     async dock(i = 0) {
       if (!over) return show(i);
-      over = null; endIntro(); STOPS.forEach((p, k) => labOff[k] = p.lab ?? 14); labLeft.fill(0); const [x, z] = cellOf(STOPS[i]), p0 = cam.position.clone(); tileLook(x, z, tileD()); const p1 = cam.position.clone(); cam.position.copy(p0);
+      over = null; endIntro(); STOPS.forEach((p, k) => labOff[k] = Math.round((p.lab ?? 14) * (k === STOPS.length - 1 ? 1.6 : 1.3))); labLeft.fill(0); const [x, z] = cellOf(STOPS[i]), p0 = cam.position.clone(); tileLook(x, z, tileD()); const p1 = cam.position.clone(); cam.position.copy(p0);
       lab.style.display = 'none'; range.visible = false; docking = true; dimLines.forEach(l => l.visible = true);
       await tween(900, k => { const e = ease(k); clip(1 - e); cam.position.lerpVectors(p0, p1, e); cam.lookAt(cam.position.x, 0, cam.position.z - cam.position.y * Math.tan(TILT)); markScale(); route(i, 0); draw(); });
       liftK = 0; dimLines.forEach((l, k) => { l.geometry.setFromPoints(legPts(STOPS[k], STOPS[k + 1])); l.geometry.computeBoundingSphere(); l.computeLineDistances(); });   // Frankfurt back on Frankfurt
