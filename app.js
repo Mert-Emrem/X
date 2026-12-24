@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227y';
+import { createRouteMap, STOPS, km } from './map.js?v=1227z';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -210,6 +210,10 @@ const SFX = {
     const n = noise(t, d), bp = filt('bandpass', 1800, .9), am = g(0), og = g(); n.connect(bp).connect(am).connect(og).connect(master);
     const lfo = osc('square', 14, t, d); lfo.frequency.setValueAtTime(14, t); lfo.frequency.exponentialRampToValueAtTime(5, t + d); lfo.connect(g(.5)).connect(am.gain); am.gain.setValueAtTime(.5, t);
     og.gain.setValueAtTime(.0001, t); og.gain.exponentialRampToValueAtTime(v, t + d * .3); og.gain.exponentialRampToValueAtTime(.0001, t + d); },
+  swell() { if (!ac) return; const t = ac.currentTime;   // a print flies out (the owner's pick, Low swell): low air, then a muted chord that blooms and fades as it stops in front of her
+    SFX.whoosh(.9, .2, 150, 900); aThump(t + 1.08, 70, .25, .5);
+    const t1 = t + 1.05, att = .25, d = 2.2, out = aBus(1, .6), lp = filt('lowpass', 700, .4), og = g(); og.gain.setValueAtTime(.0001, t1); og.gain.exponentialRampToValueAtTime(.16, t1 + att); og.gain.exponentialRampToValueAtTime(.0001, t1 + att + d);
+    lp.connect(og).connect(out); [146.83, 220, 329.63, 369.99].forEach(fr => ['sawtooth', 'triangle'].forEach(ty => { const o = osc(ty, fr * (1 + (Math.random() - .5) * .006), t1, att + d + .1); o.connect(g(ty === 'sawtooth' ? .07 : .12)).connect(lp); })); },
   photoIn() { if (!ac) return; const t = ac.currentTime;   // the print settles in front of her
     aBurst(t, .12, .1, 'lowpass', 1400, .6); SFX.tick(.08, t + .04); },
   satin() { if (!ac) return; const t = ac.currentTime;   // the bow lets go: satin slides off with a soft hiss and drops
@@ -2059,14 +2063,14 @@ async function makeSuitcase() {   // long to build: it hands the thread back bet
   wheels.forEach(w => { w.ang = digitAng(w.val); w.spin.rotation.y = w.ang; });
   // ---- the Wizz Air bag tag: a paper strip looped round the carry handle; it settles once, then stays put (stiff thermal paper)
   const tagW = .126, tagSecs = [], loopN = 10, hangN = 11, seg = .0588, tx = .06;   // 40% over the first size, round the same handle
-  for (let i = 0; i < loopN; i++) { const a = -Math.PI / 2 + i / (loopN - 1) * Math.PI * 2; tagSecs.push({ c: V(tx, HY + Math.sin(a) * .045, HZ + Math.cos(a) * .045), w: V(1, 0, 0) }); }
-  const l0 = tagSecs[loopN - 1].c; for (let i = 1; i <= hangN; i++) tagSecs.push({ c: V(tx, l0.y + .01, l0.z + i * seg), w: V(1, 0, 0) });
+  for (let i = 0; i < loopN; i++) { const a = Math.PI / 2 + i / (loopN - 1) * Math.PI * 2; tagSecs.push({ c: V(tx, HY + Math.sin(a) * .045, HZ + Math.cos(a) * .045), w: V(1, 0, 0) }); }
+  const l0 = tagSecs[loopN - 1].c; for (let i = 1; i <= hangN; i++) tagSecs.push({ c: V(tx, l0.y, l0.z - i * seg), w: V(1, 0, 0) });   // the loop closes over the top of the handle, so the strip leaves it on the outside, heading the way it hangs (the case lies on its back: -z)
   const tagLen = .045 * Math.PI * 2 + hangN * seg;
   const tagM = new THREE.MeshStandardMaterial({ map: wizzTag(CONFIG.tagTo || 'BGY'), roughness: .55, side: THREE.DoubleSide });
   const tag = Ribbon(tagSecs, tagW, tagM, { uvSwap: true, vScale: tagW / tagLen, bend: .55, fric: .5, damp: .95,
     colliders: [new THREE.Box3(V(-W / 2 * (1 + BX), -H / 2 * (1 + BY), ZS - DB - .06), V(W / 2 * (1 + BX), H / 2 * (1 + BY), ZS + DF + .045)), new THREE.Box3(V(-.25, H / 2, HZ - .04), V(.25, HY + .02, HZ + .04)), new THREE.Box3(V(-.4, H / 2, zB - .05), V(.4, H / 2 + .5, zB + .05))] });
   for (let i = 0; i < loopN; i++) tag.pinRest(i);
-  f.add(tag.mesh); for (let i = 0; i < 160; i++) tag.step(1 / 60); tag.sync(); tag.frozen = true;
+  f.add(tag.mesh); f.updateWorldMatrix(true, false); for (let i = 0; i < 200; i++) tag.step(1 / 60); tag.sync(); tag.frozen = true;   // laid down first, so it settles under the real gravity
   // ---- contents: the cardboard box, top towards the opening
   L.anchor.position.set(0, -.05, ZS - .16); L.anchor.rotation.x = Math.PI / 2;   // its foot on the back shell's floor, so the top stays under the rim
   L.anchor.scale.setScalar(.45); f.add(L.anchor);
@@ -2977,11 +2981,11 @@ function makeMailer() {
       while (grab.s < k - 2 && restLen(grab.s, k) > HANDLE) { R.free(grab.s); grab.s++; }   // the hand works along the strip toward the tear; the torn tail hangs behind it
       R.pin(grab.s, hand.x, hand.y, hand.z, Wv, false, .25);
       const over = zip || k >= n ? 0 : hand.distanceTo(rest[k]) - restLen(grab.s, k) - glue[k];
-      tearAcc = over > 0 ? tearAcc + dt * Math.min(over * 78, 21) : 0;
+      tearAcc = over > 0 ? tearAcc + dt * Math.min(over * 101, 27.3) : 0;   // 30% over the first rate
       while (!zip && k < n && tearAcc >= 1) { tearAcc -= 1; tearOne(); m++; }
       if (!zip && k < n && rest[k].x < -S / 2 + .35) zip = true;                                 // the last stretch gives way in one go
     }
-    if (zip) { zipT += dt; while (zipT > .014 && k < n) { zipT -= .014; tearOne(); m++; } }
+    if (zip) { zipT += dt; while (zipT > .0108 && k < n) { zipT -= .0108; tearOne(); m++; } }
     rip && rip.set(clamp(m * .18, 0, .6), Math.min(1, m / 2));
     if (k >= n && !done) finish();
     if (done) { freeT += dt; if (freeT > .9) letGo(); if (freeT > 1.4) R.collide = false;
@@ -3167,7 +3171,8 @@ async function photoTextures(n, small = false) {
       const room = H_ - top - m; let fs = unit * .17, lines, codeF;   // this hand's letters stand about half their font size: the sizes are large on purpose
       for (;;) { x2.font = HAND(fs); lines = rest ? wrapLines(x2, rest, W_ - 2 * m) : []; codeF = Math.min(unit * .4, (room - lines.length * fs * 1.08) * 1.1); if (codeF >= unit * .23 || fs < unit * .08) break; fs *= .93; }
       x2.save(); x2.translate(m, top + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
-      codeF *= .85; x2.save(); x2.font = HAND(codeF); x2.textAlign = 'center'; x2.translate(W_ / 2, H_ - m * .7 - codeF * .12); x2.rotate(-.03); x2.fillText(LOCK_CODE, 0, 0); x2.restore();
+      codeF = Math.min(codeF * .85, unit * .2); x2.save(); x2.font = HAND(codeF); x2.textAlign = 'right'; x2.translate(W_ - m, H_ - m * .7 - codeF * .12);   // small, in the bottom right corner
+      x2.rotate(-.03); x2.fillText(LOCK_CODE, 0, 0); x2.restore();
     } else {
       let fs = unit * .13, lines;
       for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < (H_ - top) * .8 || fs < 20) break; fs *= .9; }
@@ -3214,11 +3219,11 @@ async function dropPhoto(n, from) {
   const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
   const target = camera.position.clone().addScaledVector(fwd, 3.2).addScaledVector(up, .15);
   const hover = Math.min(viewHeightAt(3.2) * .42 / ph.userData.h, viewWidthAt(3.2) * .62 / ph.userData.w);
-  SFX.flutter(1.05, .2); haptic(10);
+  SFX.swell(); haptic(10);
   const p0 = ph.position.clone();
   await tween(1100, (k, raw) => { ph.position.lerpVectors(p0, target, k); ph.position.addScaledVector(up, Math.sin(raw * Math.PI) * .9);
     ph.scale.setScalar(lerp(.05, hover, k)); ph.rotation.y = n === CODE_PHOTO ? 0 : (1 - k) * Math.PI * 3; ph.rotation.z = Math.sin(raw * 9) * .2 * (1 - raw); }, ease.out);
-  SFX.photoIn(); setHint('');
+  setHint('');
   const saved = current.interactive; ph.children[0].userData.down = () => tapped();
   current.interactive = [ph.children[0]];
   gestureFn = () => ({ a: ph.position.clone() }); lastInteract = performance.now() - 600;
@@ -3254,6 +3259,7 @@ function tapeStrip(kind, len, wid) {   // one torn length of tape, in cm
 async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, slide, W, H }
   const ph = await makePhoto(t.n, { small: true, glint: true }), sc = t.long * .64 / 1.5; ph.scale.setScalar(sc);
   const pw = ph.userData.w * sc, phh = ph.userData.h * sc, g = new THREE.Group(); g.add(ph);
+  const lid = Math.max(.3, .12 + pw * .03 + .12);   // the cover over the print sits clear of its bowed edges (bowPrint lifts them by 3% of the width)
   const out = { g, photo: ph, strips: [], slide: 0, W: pw, H: phh };
   if (t.style === 'pouch' || t.style === 'window') {
     const band = t.print ? 3.2 : 0, fr = t.style === 'window' ? 1.3 : 1, W = pw + 2 * fr, H = phh + 2 * fr + band;
@@ -3263,7 +3269,7 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
         x.fillStyle = '#14161a'; x.beginPath(); x.roundRect(w / 2 - 1.4 * k, .35 * k, 2.8 * k, .55 * k, .25 * k); x.fill(); }
       else { x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = .35 * k; x.strokeRect(.2 * k, .2 * k, w - .4 * k, h - .4 * k);
         x.fillStyle = '#f2f0ea'; x.fillRect(0, 0, w, band * k); x.fillStyle = '#b8231c'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, t.print, w / 2, band * k * .55, band * k * .62, w * .9, 700); }
-    }), { roughness: t.style === 'window' ? .35 : .1 }), 0, 0, .3));
+    }), { roughness: t.style === 'window' ? .35 : .1 }), 0, 0, lid));
   } else if (t.style === 'sleeve' || t.style === 'envelope') {
     const env = t.style === 'envelope', W = pw + (env ? 1.6 : .8), H = phh * (env ? .86 : .7), y0 = -phh / 2 - (env ? .5 : .3);
     out.slide = phh + .8; out.W = W; out.H = phh + .6; out.edge = y0 + H;
@@ -3273,13 +3279,13 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
     g.add(plane(W, H, env ? std({ map: filmTex(W, H, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, '#7a6a50', .12, 2);
         x.fillStyle = 'rgba(90,70,40,.16)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w * .5, h * .58); x.lineTo(w, 0); x.lineTo(w, h * .04); x.lineTo(w * .5, h * .64); x.lineTo(0, h * .04); x.fill(); }), roughness: .75 })
       : filmMat(filmTex(W, H, (x, w, h) => { x.fillStyle = 'rgba(236,232,222,.78)'; x.fillRect(0, 0, w, h); speckle(x, w, h, 1500, '#fff', .2, 3); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, 0, w, 2); }), { roughness: .6, envMapIntensity: .3 }),
-    0, y0 + H / 2, .3));
+    0, y0 + H / 2, lid));
   } else {
     ph.position.z = .1;
     const k = t.tape, tk = Math.min(1, pw / 12), wid = (k === 'gaffer' ? 3.6 : k === 'washi' ? 1.6 : 2.2) * tk;   // tape in step with the print: a small one gets narrow, short bits
     const spots = k === 'washi' ? [[-1, 1, -.785], [1, 1, .785], [-1, -1, .785], [1, -1, -.785]].map(([sx, sy, r]) => [sx * pw / 2 * .92, sy * phh / 2 * .92, r, 5.5 * tk])
       : [[0, phh / 2, 0, pw * .62], [0, -phh / 2, 0, pw * .62]];
-    for (const [x0, y0, r, len] of spots) { const m = tapeStrip(k, len, wid); m.position.set(x0, y0, .2); m.rotation.z = r + (Math.random() - .5) * .06; m.userData.z0 = .2; m.userData.r0 = m.rotation.z; m.userData.o0 = m.material.opacity; g.add(m); out.strips.push(m); }
+    for (const [x0, y0, r, len] of spots) { const m = tapeStrip(k, len, wid), tz = Math.max(.2, .1 + .03 * pw * Math.min(1, (2 * Math.abs(x0) + len * Math.abs(Math.cos(r))) / pw) ** 2 + .1); m.position.set(x0, y0, tz); m.rotation.z = r + (Math.random() - .5) * .06; /* tz: over the print's bowed edge where it crosses it */ m.userData.z0 = tz; m.userData.r0 = m.rotation.z; m.userData.o0 = m.material.opacity; g.add(m); out.strips.push(m); }
     out.W = pw + 1; out.H = phh + wid;
   }
   return out;
