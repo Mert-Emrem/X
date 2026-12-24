@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227n';
+import { createRouteMap, STOPS, km } from './map.js?v=1227o';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -22,7 +22,7 @@ const BACKS = {
 // the photo that falls out of each parcel once it is open; every other photo is taped to the outside of a parcel, from the crate in,
 // and is lost if she opens the parcel without taking it
 const FALLS = { container: 2, crate: 3, suitcase: 16, cardboard: 8, gift: 15, mailer: 1 };
-const CODE_N = 2;   // the photo with the lock code on its back, under a folded corner (it must fall out before the suitcase)
+const CODE_N = 3;   // the photo with the lock code on its back, under a folded corner (it must fall out before the suitcase)
 const PHOTO_N = 19, pad2 = i => String(i).padStart(2, '0');
 const PHOTOS = Array.from({ length: PHOTO_N }, (_, i) => ({ src: `img/photos/p${pad2(i + 1)}.jpg`, thumb: `img/photos/t/p${pad2(i + 1)}.jpg`, back: BACKS[i + 1] || '' }));
 const STAGE_KEYS = ['container', 'crate', 'case', 'suitcase', 'cardboard', 'gift', 'mailer'];
@@ -34,12 +34,14 @@ const CODE_PHOTO = CODE_N - 1;
 const TAPED = {
   1: [{ style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'front', u: .25, v: -.15, long: 28, tut: true }, { style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'left', u: 0, v: 0, long: 28 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 30 }],
   2: [{ style: 'window', face: 'right', u: 0, v: 0, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'bottom', u: 0, v: 0, long: 22 }],
-  3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
+  3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: .5, v: .1, long: 20 }],
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
   5: [{ style: 'envelope', face: 'right', u: -.1, v: -.25, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
   6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 11, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 11, rot: -.05 }],
 };
 { const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
+// the order she can come across them, parcel by parcel (taped ones first, then the one that falls out): photos are numbered by it
+const SEQ = STAGE_KEYS.flatMap((k, s) => [...(TAPED[s] || []).map(t => t.n), ...(FALLS[k] ? [FALLS[k] - 1] : [])]), NO = n => SEQ.indexOf(n) + 1;
 // each parcel's longest side in cm, so the prints on it are the right size
 const REAL_CM = { 1: 110, 2: 62, 3: 70, 4: 46, 5: 34, 6: 33 };
 const Q = new URLSearchParams(location.search);
@@ -3177,7 +3179,7 @@ async function dropPhoto(n, from) {
   await inspect(ph, { ...photoMeta(n), spin: dropsShown++ < 2 && n !== CODE_PHOTO });   // the first two start with a spin, to show they can be turned (not the code photo: its corner gives it away)
   collect(n); disposePhoto(ph);
 }
-function photoMeta(n) { return { title: 'Photograph ' + pad2(n + 1), sub: 'Drag to turn.' }; }
+function photoMeta(n) { return { title: 'Photograph ' + pad2(NO(n)), sub: 'Drag to turn.' }; }
 // ---------------------------------------------------------------- prints taped to the outside of a parcel: a tap takes one
 // face: [out, right, up] as she sees that side (the underside with the front edge at the top, as it is when she tips the parcel up)
 const FACES = { front: [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], back: [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)], left: [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)],
@@ -3197,7 +3199,7 @@ function tapeStrip(kind, len, wid) {   // one torn length of tape, in cm
   const m = plane(len, wid, mat); return m;
 }
 async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, slide, W, H }
-  const ph = await makePhoto(t.n, { small: true, glint: true }), sc = t.long / 1.5; ph.scale.setScalar(sc);
+  const ph = await makePhoto(t.n, { small: true, glint: true }), sc = t.long * .8 / 1.5; ph.scale.setScalar(sc);
   const pw = ph.userData.w * sc, phh = ph.userData.h * sc, g = new THREE.Group(); g.add(ph);
   const out = { g, photo: ph, strips: [], slide: 0, W: pw, H: phh };
   if (t.style === 'pouch' || t.style === 'window') {
@@ -3273,11 +3275,12 @@ async function takeTaped(t) {
   if (t.strips.length) { SFX.crinkle(.35, .22); await tween(380, k => t.strips.forEach((s, i) => { s.position.z = s.userData.z0 + k * 3; s.rotation.z = s.userData.r0 + k * (i % 2 ? .7 : -.7); s.material.opacity = s.userData.o0 * (1 - k); }), ease.out); t.strips.forEach(s => s.visible = false); }
   else {   // it slides out of the sleeve's mouth; the part already out curls away from the parcel, and springs flat once it is free
     SFX.crinkle(.5, .16); const ph = t.photo, geo = ph.children[0].geometry, pos = geo.attributes.position, p0 = Float32Array.from(pos.array), y0 = ph.position.y, C = .26 / ph.userData.h;
-    const z0 = ph.position.z;
-    await tween(760, k => { ph.position.y = y0 + k * t.slide; ph.position.z = z0 + smooth(.15, .9, k) * 4;
-      const c = C * smooth(0, .5, k) * (1 - smooth(.82, 1, k)), edge = (t.edge - ph.position.y) / ph.scale.y;
+    const z0 = ph.position.z, bend = c => { const edge = (t.edge - ph.position.y) / ph.scale.y;   // only the part past the mouth curls
       for (let i = 0; i < pos.count; i++) { const d = Math.max(0, p0[i * 3 + 1] - edge); pos.setZ(i, p0[i * 3 + 2] + c * d * d); }
-      pos.needsUpdate = true; geo.computeVertexNormals(); }, ease.inOut);
+      pos.needsUpdate = true; geo.computeVertexNormals(); };
+    // it stays in the sleeve's plane until it is clear of the mouth, then lifts off and springs flat
+    await tween(720, k => { ph.position.y = y0 + k * t.slide; bend(C * smooth(0, .4, k)); }, ease.inOut);
+    await tween(280, k => { ph.position.z = z0 + k * 4; bend(C * (1 - k)); }, ease.out);
   }
   const full = await fullP;
   t.photo.updateMatrixWorld(true); t.photo.matrixWorld.decompose(full.position, full.quaternion, full.scale);
@@ -3344,12 +3347,12 @@ function openAlbum() {
   if (insp || !started) return;
   const grid = document.getElementById('album-grid'); grid.innerHTML = '';
   document.getElementById('album-head-count').textContent = `${collected.size}/${TOTAL}`;
-  for (let i = 0; i < TOTAL; i++) {
+  for (const i of SEQ) {
     const s = document.createElement('div'); s.className = 'slot' + (collected.has(i) ? ' have' : '');
     if (collected.has(i)) { const im = document.createElement('img'); im.src = preURL(PHOTOS[i].thumb); im.style.setProperty('--r', ((i * 37) % 9 - 4) + 'deg'); s.appendChild(im);
       s.onclick = async () => { closeAlbum(); const ph = await makePhoto(i); const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion); ph.position.copy(camera.position).addScaledVector(fwd, 3); ph.scale.setScalar(.1); ph.quaternion.copy(camera.quaternion); await inspect(ph, photoMeta(i)); disposePhoto(ph); };
     } else s.textContent = 'NOT FOUND';
-    const n = document.createElement('div'); n.className = 'n'; n.textContent = 'NO. ' + pad2(i + 1); s.appendChild(n);
+    const n = document.createElement('div'); n.className = 'n'; n.textContent = 'NO. ' + pad2(NO(i)); s.appendChild(n);
     grid.appendChild(s);
   }
   elAlbum.classList.remove('hidden'); SFX.crinkle(.3, .15);
