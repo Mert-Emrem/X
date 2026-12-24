@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227p';
+import { createRouteMap, STOPS, km } from './map.js?v=1227q';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -3801,6 +3801,25 @@ canvas.addEventListener('webglcontextlost', () => { clearTimeout(lostT); lostT =
 }, 3000); });
 canvas.addEventListener('webglcontextrestored', () => clearTimeout(lostT));
 const titleEl = document.getElementById('title');
+// ---------------------------------------------------------------- the passcode, before the scan
+const PASSCODE = '251226';
+{ const dots = [...document.querySelectorAll('#pin-dots i')], msg = document.getElementById('pin-msg'), dotsEl = document.getElementById('pin-dots'); let code = '', busy = false;
+  const buzz = ms => { if (navigator.vibrate) navigator.vibrate(ms); else hapLabel.click(); };
+  const show = () => dots.forEach((d, i) => d.classList.toggle('on', i < code.length));
+  const press = k => { if (busy || !titleEl.classList.contains('locked')) return;
+    initAudio(); ac && ac.resume && ac.resume();   // her first touch: sound may start from here
+    if (k === 'del') { code = code.slice(0, -1); show(); SFX.tick(.12); return; }
+    if (code.length >= PASSCODE.length) return;
+    code += k; show(); SFX.tick(.16); msg.classList.remove('on');
+    if (code.length < PASSCODE.length) return;
+    busy = true;
+    if (code === PASSCODE) { setTimeout(() => { uiSnd('accept'); buzz(12); sessionStorage.setItem('pin', '1'); titleEl.classList.remove('locked'); busy = false; }, 180); return; }
+    setTimeout(() => { buzz(40); SFX.barTick(.2); msg.textContent = 'Incorrect passcode'; msg.classList.add('on'); dotsEl.classList.remove('bad'); void dotsEl.offsetWidth; dotsEl.classList.add('bad');
+      setTimeout(() => { code = ''; show(); busy = false; }, 340); }, 160); };
+  document.querySelectorAll('#pin-pad .pk').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); press(b.dataset.k); }));
+  addEventListener('keydown', e => { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); });
+  if (AUTO || sessionStorage.getItem('pin')) titleEl.classList.remove('locked');   // once per visit
+}
 async function begin(at = 0) {
   if (started) return;
   initAudio();
