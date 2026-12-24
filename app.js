@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227v';
+import { createRouteMap, STOPS, km } from './map.js?v=1227w';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -549,7 +549,7 @@ function Ribbon(secs, width, mat, opts = {}) {
     widthDir(s, out = V()) { const a = id(s, 0) * 3, b = id(s, RR - 1) * 3; return out.set(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]).normalize(); },
     kick(fn) { this.wake(); for (let i = 0; i < N; i++) { const v = fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); q[i * 3] -= v.x; q[i * 3 + 1] -= v.y; q[i * 3 + 2] -= v.z; } },
     // asleep: still for half a second, so nothing is computed (nor the mesh rebuilt) until a hand, a turn of the parcel or a moving box wakes it
-    asleep: false, still: 0, g0: V(), cs: 0, fs: '',
+    asleep: false, still: 0, g0: V(), cs: 0, fs: '', eps: opts.sleep ?? 2e-5,
     wake() { this.asleep = false; this.still = 0; },
     step(dt) {
       if (this.frozen) return;
@@ -610,7 +610,7 @@ function Ribbon(secs, width, mat, opts = {}) {
       }
       let mv = 0; for (let k = 0; k < N * 3; k++) { const d = Math.abs(p[k] - q[k]); if (d > mv) mv = d; }   // the last substep's largest move
       if (this.bob) for (let a = 0; a < 3; a++) mv = Math.max(mv, Math.abs(this.bob.p[a] - this.bob.q[a]));
-      this.mv = mv; this.still = mv < 2e-5 ? this.still + 1 : 0;
+      this.mv = mv; this.still = mv < this.eps ? this.still + 1 : 0;
       if (this.still > 30) { this.asleep = true; this.g0.copy(G); this.cs = colSig(this.colliders); this.fs = String(this.ftl); }
     },
     sync() {
@@ -2589,7 +2589,7 @@ function makeGift() {
     if (prevW && W.dot(prevW) < 0) W.negate();
     s.w = W; prevW = W;
   });
-  const bowR = Ribbon(secs, RW, bowM, { colliders: [...colliders, ...bandBoxes], fric: .5, bend: .7, grav: 30, damp: .993, sub: 6, iters: 3, lateCollide: true, rad: .012, rows: 5, notch: [{ at: 0, from: 2 }, { at: nB - 1, from: nB - 3 }] });
+  const bowR = Ribbon(secs, RW, bowM, { colliders: [...colliders, ...bandBoxes], fric: .5, bend: .7, grav: 30, damp: .993, sub: 6, iters: 3, lateCollide: true, rad: .012, rows: 5, sleep: 1.5e-4, notch: [{ at: 0, from: 2 }, { at: nB - 1, from: nB - 3 }] });
   f.add(bowR.mesh); bowR.handK = .16; bowR.ftlKeep = 1;
   const restC = secs.map(s => s.c.clone()), restW = secs.map(s => s.w.clone());
   [a0, b0, c0].forEach(s => bowR.pinRest(s));
@@ -3758,7 +3758,7 @@ function frame(now) {
   if (current || waiting) fitSunShadow((current || waiting).radius * 1.35);
   // the sun always casts (a toggle would recompile every shader); its map is only redrawn while it is lit, and when nothing is being moved
   // by hand or by a tween (only the slow float), every fourth frame; under a photo being looked at, every sixth
-  const busy = spot.intensity > 0 || tweens.size > 0 || pointers.size > 0; shN++;
+  const busy = tweens.size > 0 || pointers.size > 0; shN++;   // the record's discs only turn on their own axis at rest: their shadows hold
   renderer.shadowMap.needsUpdate = (spot.intensity > 0 || sun.intensity > .05) && (insp ? shN % 6 === 0 : busy || shN % 4 === 0);
   if (routeMap && routeMap.covers && routeMap.covers()) { if (sh) camera.position.sub(sh); return; }   // a flight: the map covers the whole screen
   if (document.body.classList.contains('orders') && ++coverN > 8) { if (sh) camera.position.sub(sh); return; }   // under the order page's map: drawn a few times (shaders compile), then left alone
