@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227j';
+import { createRouteMap, STOPS, km } from './map.js?v=1227k';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -3227,9 +3227,10 @@ function inspect(obj, meta) {
     document.body.classList.add('inspecting'); elInspect.classList.remove('hidden'); document.getElementById('hud').classList.add('hidden');
     SFX.whoosh(.5, .2, 800, 3000);
     await tween(600, k => { obj.position.lerpVectors(p0, target, k); obj.scale.setScalar(lerp(s0, fit, k)); obj.quaternion.slerpQuaternions(q0, q1, k); darkMat.opacity = k * .86; }, ease.out);
-    // spin: one full turn as if flicked, slowing down; the frame loop keeps 93% of the speed each frame, so a start of
-    // 2pi x 7/93 (it is cut before the first step) adds up to exactly one turn and it settles facing her. A touch catches it like any drag.
-    insp = { obj, fit, zoom: 1, vel: { x: meta.spin ? Math.PI * 2 * .07 / .93 : 0, y: 0 }, res };
+    // spin: one full slow turn, easing out; the frame loop keeps SPIN_K of the speed each frame (93% after a drag), so a start of
+    // 2pi x (1 - k) / k (it is cut before the first step) adds up to exactly one turn and it settles facing her. A touch catches it like any drag.
+    const SPIN_K = .978;
+    insp = { obj, fit, zoom: 1, damp: meta.spin ? SPIN_K : .93, vel: { x: meta.spin ? Math.PI * 2 * (1 - SPIN_K) / SPIN_K : 0, y: 0 }, res };
     insp.close = async () => {
       if (!insp) return; const me = insp; insp = null;
       elInspect.classList.add('hidden');   // the overlay goes first, then the HUD comes back (style.css times both)
@@ -3279,6 +3280,7 @@ canvas.addEventListener('pointerdown', ev => {
   lastInteract = performance.now();
   if (!started) return;
   if (insp) {
+    insp.damp = .93;   // her own drags slow down at the normal rate
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), z: insp.zoom }; }
     return;
   }
@@ -3552,7 +3554,7 @@ function frame(now) {
   if (current) { const px = -Math.sin(current.userYaw) * 18; if (Math.abs(px - (bgWrap._px || 0)) > .3) { bgWrap._px = px; bgWrap.style.transform = `translate3d(${px.toFixed(1)}px,0,0)`; } }
   motes.geometry.attributes.position.needsUpdate = true;
   if (insp) {
-    if (pointers.size === 0) { insp.vel.x *= .93; insp.vel.y *= .93; rotInspect(insp.vel.x, insp.vel.y); }
+    if (pointers.size === 0) { insp.vel.x *= insp.damp; insp.vel.y *= insp.damp; rotInspect(insp.vel.x, insp.vel.y); }
     insp.obj.scale.setScalar(lerp(insp.obj.scale.x, insp.fit * insp.zoom, .2));
   }
   showGesture(now);
