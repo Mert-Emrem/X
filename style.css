@@ -43,7 +43,7 @@ button { font: inherit; color: inherit; }
   background: radial-gradient(ellipse at 45% 35%, rgba(12,8,6,.55) 0%, rgba(4,3,3,.82) 55%, rgba(0,0,0,.95) 100%); }
 body.dark #darkbg { opacity: 1; }
 #c { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
-#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 48%, transparent 50%, rgba(0,0,0,.6) 100%); }
+#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 48%, transparent 50%, rgba(0,0,0,.3) 100%); }
 #finger { position: fixed; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%; pointer-events: none; opacity: 0;
   border: 2px solid rgba(255,255,255,.95); background: rgba(255,255,255,.16); box-shadow: 0 0 18px rgba(255,255,255,.5); }
 
@@ -382,16 +382,15 @@ body.orders #hud > :not(#route), body.orders #hud::before, body.orders #hud::aft
    and everything on it is sized in cqw (1% of the card's width), so it scales as one piece */
 .od-card { container-type: inline-size; }
 .od-pic { position: relative; aspect-ratio: 179 / 112; }
-.od-bg { position: absolute; left: 0; width: 66%; top: 0; bottom: 18%; background: url('img/sender-bg.jpg') 50% 50% / cover;
-  -webkit-mask: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent), linear-gradient(to bottom, transparent, #000 20%, #000 66%, transparent);
-  -webkit-mask-composite: source-in; mask: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent), linear-gradient(to bottom, transparent, #000 20%, #000 66%, transparent);
+.od-bg { position: absolute; inset: 0; background: url('img/sender-bg.jpg') 50% 50% / cover;   /* the whole card, its edges faded over a narrow band */
+  -webkit-mask: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+  -webkit-mask-composite: source-in; mask: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
   mask-composite: intersect; }
 .od-face { position: absolute; inset: 0; z-index: 1; background: url('img/sender-face.png') 100% 100% / auto 100% no-repeat; }
-.od-pic .od-who { position: absolute; z-index: 3; left: 1.1cqw; right: 0; bottom: 0; text-shadow: 1.5px 1px 0 rgba(10,28,52,.9); }   /* a hard shadow to the right, as on the game's card */
-.od-pic .od-conn { position: absolute; z-index: 2; left: 2.2cqw; top: 1.7cqw; text-shadow: 1.5px 1px 0 rgba(10,28,52,.9); }   /* Connection Level, top left of the card */
+.od-pic .od-who { position: absolute; z-index: 3; left: 1.1cqw; right: 0; bottom: 0; text-shadow: 1.5px 1px 0 rgba(10,28,52,.7); }   /* a hard shadow to the right, as on the game's card */
+.od-pic .od-conn { position: absolute; z-index: 2; left: 2.2cqw; top: 1.7cqw; text-shadow: 1.5px 1px 0 rgba(10,28,52,.7); }   /* Connection Level, top left of the card */
 .od-pic .od-at { font-size: 6.7cqw; } .od-pic .od-name { font-size: 11.2cqw; } .od-pic .od-cl { font-size: 6.15cqw; }
-.od-pic .od-cs .ic { width: 8.4cqw; height: 8.4cqw; margin-right: 2.2cqw; } .od-pic .od-cs .st { width: 9.5cqw; height: 9.5cqw; }
-.od-pic .od-cs .st + .st { margin-left: -3.35cqw; } .od-pic .od-cs .st:nth-of-type(even) { transform: rotate(180deg) translateY(1.7cqw); }
+.od-pic .od-cs .ic { width: 8.4cqw; height: 8.4cqw; margin-right: 2.2cqw; } .od-pic .od-cs .sts { width: 37.6cqw; height: 9.5cqw; filter: drop-shadow(1.5px 1px 0 rgba(10,28,52,.7)); }
 .od-at { font-size: 14px; color: var(--dim); line-height: 1.1; padding-right: 4px; }
 .od-name { font-size: 26px; line-height: 1.1; }
 .od-name span:empty::before { content: 'sender name'; color: var(--dim); }
@@ -400,8 +399,7 @@ body.orders #hud > :not(#route), body.orders #hud::before, body.orders #hud::aft
 .od-cl { font-size: 12.5px; line-height: 1.1; color: var(--ui); margin-left: 2px; }
 .od-cs { display: flex; align-items: center; gap: 2px; margin-top: 1px; filter: var(--ghost-f); }
 .od-cs .ic { width: 19px; height: 19px; margin-right: 4px; filter: none; }
-.od-cs .st { width: 23px; height: 23px; background: var(--ui); clip-path: polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
-.od-cs .st + .st { margin-left: -6px; } .od-cs .st:nth-of-type(even) { transform: rotate(180deg) translateY(3px); }   /* staggered as in the game: upright, upside down, upright... */
+.od-cs .sts { width: 91px; height: 23px; flex: none; fill: var(--ui); }   /* five stars drawn once, upright and upside down in turn as in the game, interlocked without touching */
 .od-from { display: flex; align-items: center; gap: 6px; padding: 5px 8px 4px 6px; background: linear-gradient(to right, rgba(233,239,243,0.2) 0%, rgba(233,239,243,0.182) 30%, rgba(233,239,243,0.15) 50%, rgba(233,239,243,0.116) 65%, rgba(233,239,243,0.072) 80%, rgba(233,239,243,0.038) 90%, rgba(233,239,243,0.0) 100%); clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%); padding-left: 14px; font-size: 14px; }
 .od-from .ic { color: var(--hi); width: 15px; height: 15px; }
 .od-dist { align-self: flex-start; min-width: 110px; padding: 3px 12px 2px 16px; box-shadow: inset 0 0 0 1px rgba(233,239,243,.4); background: rgba(6,12,18,.55); clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%); }
@@ -457,7 +455,7 @@ body.orders #hud > :not(#route), body.orders #hud::before, body.orders #hud::aft
   .od-dmg { gap: 11px; padding: 6px 4px 8px; } .od-dl { font-size: 14px; } .od-bar { height: 9px; } .od-dri { width: 20px; height: 20px; } .od-dri.fr::before { inset: -4px -6px -4px -4px; } .od-desc { font-size: 13.5px; margin-top: 7px; }
   .od-or { font-size: 13.5px; padding: 3px 8px 2px; margin-top: 4px; }
   .od-mid { grid-template-columns: minmax(0, 1fr) 158px; margin-top: 7px; }
-  .od-rows { gap: 5px; } .od-cl { font-size: 11px; } .od-cs .st { width: 17px; height: 17px; } .od-cs .ic { width: 15px; height: 15px; }
+  .od-rows { gap: 5px; } .od-cl { font-size: 11px; } .od-cs .sts { width: 67px; height: 17px; } .od-cs .ic { width: 15px; height: 15px; }
   .od-from { font-size: 13px; padding-top: 3px; padding-bottom: 3px; }
   .od-dist .num { font-size: 16px; }
   .hz { width: 27px; height: 27px; }

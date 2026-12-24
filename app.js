@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227r';
+import { createRouteMap, STOPS, km } from './map.js?v=1227s';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -33,13 +33,13 @@ const CODE_PHOTO = CODE_N - 1;
 // (front, back, left, right, bottom), u and v: where on it, -1 to 1; long: the print's long edge in cm
 const TAPED = {
   1: [{ style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'front', u: .25, v: -.15, long: 28, tut: true }, { style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'left', u: 0, v: 0, long: 28 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 30 }],
-  2: [{ style: 'window', face: 'right', u: 0, v: 0, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'bottom', u: 0, v: 0, long: 22 }],
-  3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: .5, v: .1, long: 20 }],
+  2: [{ style: 'window', face: 'bottom', u: -.4, v: -.2, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'back', u: .5, v: -.4, long: 22 }],   // spots where the print lies flat
+  3: [{ style: 'window', face: 'front', u: 0, v: .4, long: 18 }, { style: 'tape', tape: 'clear', face: 'left', u: 0, v: 0, long: 20 }],
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
   5: [{ style: 'envelope', face: 'right', u: .5, v: -.4, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
   6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 7.5, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 7.5, rot: -.05 }],
 };
-{ const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
+{ const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); [free[0], free[2]] = [free[2], free[0]];   /* p06 in the crate's front pouch, p04 under it */ for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
 // the order she can come across them, parcel by parcel (taped ones first, then the one that falls out): photos are numbered by it
 const SEQ = STAGE_KEYS.flatMap((k, s) => [...(TAPED[s] || []).map(t => t.n), ...(FALLS[k] ? [FALLS[k] - 1] : [])]), NO = n => SEQ.indexOf(n) + 1;
 // each parcel's longest side in cm, so the prints on it are the right size
@@ -55,8 +55,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true 
 renderer.debug.checkShaderErrors = Q.has('glcheck');   // reading back each shader's log waits for the driver to finish it: a long stall per program on a phone
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(0x000000, 0);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = .72;   // a dark set: everything sits lower, the key light still clips the brightest edges
+renderer.toneMapping = THREE.NeutralToneMapping;   // keeps hues and saturation (ACES greyed the whites and turned them yellow)
+renderer.toneMappingExposure = .95;   // a dark set: everything sits lower, the key light still clips the brightest edges
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;   // hard edged
@@ -71,7 +71,7 @@ const inspectScene = new THREE.Scene();
 // a dark set with hard light: little ambient fill, one strong low-angled key that rakes across surfaces (dents, grooves,
 // stencils, screw heads read as light and shadow), a cool rim that cuts edges out of the dark backdrop
 const hemi = new THREE.HemisphereLight(0xdfe7ef, 0x4a4440, .35); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1df, 3.1); sun.position.set(5, 4.2, 4.5); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfff6ee, 3.1); sun.position.set(5, 4.2, 4.5); scene.add(sun);
 const rim = new THREE.DirectionalLight(0x9fc4ff, 2.0); rim.position.set(-6, 3, -5); scene.add(rim);
 const under = new THREE.DirectionalLight(0xd6dde4, .25); under.position.set(1, -5, 4); scene.add(under);   // just enough for faces she tilts down
 const BG_DIM = .42;   // the backdrops sit well below the parcel
@@ -98,8 +98,8 @@ function sharedLamp(lamp, colour, dist, L, at) {
   const fn = () => { if (!L.root.parent) { lamp.intensity = 0; updaters.delete(fn); return; } at.getWorldPosition(lamp.position); };
   updaters.add(fn); return lamp;
 }
-inspectScene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.8));
-const iLight = new THREE.DirectionalLight(0xffffff, 1.8); iLight.position.set(2, 3, 4); inspectScene.add(iLight, iLight.target);
+inspectScene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.0));   // with iLight, about 1 on a face turned to her: a print shows its own colours
+const iLight = new THREE.DirectionalLight(0xffffff, 1.0); iLight.position.set(2, 3, 4); inspectScene.add(iLight, iLight.target);
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -955,9 +955,11 @@ async function makeContainer() {
   let resolveOpen; L.opened = new Promise(r => resolveOpen = r);
   // the first handle she touches brings the view in towards the doors (not all the way); once every handle is up it goes back out
   let zoomed = false;
-  const zoomDoors = on => { const tok = L.zoomTok = {}, r0 = L.radius, l0 = L.lookY;
+  const zoomDoors = on => { const tok = L.zoomTok = {};   // the camera is only placed on a change, so it is moved here: from where it is to the new framing
     const hy = handles.reduce((a, h) => a + h.proxy.getWorldPosition(V()).y, 0) / handles.length;
-    turnTo(L, on ? .22 : .55, 750); return tween(750, k => { if (L.zoomTok !== tok) return; L.radius = lerp(r0, on ? 2.35 : 3.7, k); L.lookY = lerp(l0, on ? hy * .8 : 0, k); }, ease.inOut); };
+    L.radius = on ? 2.35 : 3.7; L.lookY = on ? hy * .8 : 0; turnTo(L, on ? .22 : .55, 750);
+    const { pos, quat } = viewPose(L), p0 = camera.position.clone(), q0 = camera.quaternion.clone();
+    return tween(750, k => { if (L.zoomTok !== tok || transitioning) return; camera.position.lerpVectors(p0, pos, k); camera.quaternion.slerpQuaternions(q0, quat, k); }, ease.inOut); };
   async function liftHandle(h) {
     if (h.done) return; h.done = true; L.interactive = L.interactive.filter(p => p !== h.proxy); h.mats.forEach(sheenOff);
     if (!zoomed) { zoomed = true; zoomDoors(true); }
@@ -2052,7 +2054,8 @@ async function makeSuitcase() {   // long to build: it hands the thread back bet
   for (let i = 0; i < loopN; i++) tag.pinRest(i);
   f.add(tag.mesh); for (let i = 0; i < 160; i++) tag.step(1 / 60); tag.sync(); tag.frozen = true;
   // ---- contents: the cardboard box, top towards the opening
-  L.anchor.position.set(0, -.05, ZS + .2); L.anchor.rotation.x = Math.PI / 2; L.anchor.scale.setScalar(.45); f.add(L.anchor);
+  L.anchor.position.set(0, -.05, ZS - .16); L.anchor.rotation.x = Math.PI / 2;   // its foot on the back shell's floor, so the top stays under the rim
+  L.anchor.scale.setScalar(.45); f.add(L.anchor);
   // ---- input on the wheels
   let resolveOpen; L.opened = new Promise(r => resolveOpen = r);
   let solved = false, focused = false, tries = 0;
@@ -3109,7 +3112,7 @@ function makeRecord() {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
     const h0 = hemi.intensity, s0 = sun.intensity, r0 = rim.intensity;
     const u0 = under.intensity;
-    const x0 = renderer.toneMappingExposure; tween(2500, k => { renderer.toneMappingExposure = lerp(x0, 1.05, k); hemi.intensity = lerp(h0, .22, k); sun.intensity = lerp(s0, 0, k); rim.intensity = lerp(r0, 0, k); under.intensity = lerp(u0, 0, k); spot.intensity = k * 4.2; redRim.intensity = k * 1.8; motes.material.opacity = lerp(.8, .4, k); });
+    const x0 = renderer.toneMappingExposure; tween(2500, k => { renderer.toneMappingExposure = lerp(x0, 1.39, k); hemi.intensity = lerp(h0, .22, k); sun.intensity = lerp(s0, 0, k); rim.intensity = lerp(r0, 0, k); under.intensity = lerp(u0, 0, k); spot.intensity = k * 4.2; redRim.intensity = k * 1.8; motes.material.opacity = lerp(.8, .4, k); });
     SFX.boom(.35);
   };
   L.autoOpen = async () => { await openLeft(); await openRight(); };
@@ -3144,16 +3147,14 @@ async function photoTextures(n, small = false) {
     const m = Math.min(W_, H_) * .09, unit = Math.sqrt(W_ * H_);
     x2.fillStyle = '#1f2a55'; x2.textBaseline = 'alphabetic';
     const leg = n === CODE_PHOTO ? Math.min(w, h) * DOG_EAR * Math.SQRT2 / k : 0, top = leg * 1.4;   // the dog-ear's edge, in px from the corner
-    if (n === CODE_PHOTO) {   // the code, large, where the caption would go; the caption, small, on the folded corner
-      x2.save(); x2.font = HAND(Math.min(unit * .26, (H_ - top) * .6)); x2.textAlign = 'center'; x2.translate(W_ / 2, top + (H_ - top) * .62); x2.rotate(-.03); x2.fillText(LOCK_CODE, 0, 0); x2.restore();
-      const fit = cf => { x2.font = HAND(cf); const out = []; let line = '';   // each line only as wide as the corner is at its height
-        for (const wd of (p.back || '').split(/\s+/).filter(Boolean)) { const tryL = line ? line + ' ' + wd : wd, room = leg * 1.02 - (out.length + 1) * cf * 1.02;
-          if (line && x2.measureText(tryL).width > room) { out.push(line); line = wd; } else line = tryL; }
-        if (line) out.push(line); return out; };
-      let cf = leg * .24, cl = fit(cf); while ((cl.length * cf * 1.02 > leg * .92 || cl.some((l, i) => x2.measureText(l).width > leg * 1.02 - (i + 1) * cf * 1.02)) && cf > leg * .08) cl = fit(cf *= .9);
-      x2.save(); x2.translate(leg * .04, leg * .03 + cf * .85); x2.rotate(-.02); cl.forEach((l, i) => x2.fillText(l, 0, i * cf * 1.02)); x2.restore();
+    if (n === CODE_PHOTO) {   // nothing on the folded corner: the caption below it, then the code, large
+      const rest = p.back || '';
+      const room = H_ - top - m; let fs = unit * .17, lines, codeF;   // this hand's letters stand about half their font size: the sizes are large on purpose
+      for (;;) { x2.font = HAND(fs); lines = rest ? wrapLines(x2, rest, W_ - 2 * m) : []; codeF = Math.min(unit * .4, (room - lines.length * fs * 1.08) * 1.1); if (codeF >= unit * .23 || fs < unit * .08) break; fs *= .93; }
+      x2.save(); x2.translate(m, top + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
+      codeF *= .85; x2.save(); x2.font = HAND(codeF); x2.textAlign = 'center'; x2.translate(W_ / 2, H_ - m * .7 - codeF * .12); x2.rotate(-.03); x2.fillText(LOCK_CODE, 0, 0); x2.restore();
     } else {
-      let fs = unit * .1, lines;
+      let fs = unit * .13, lines;
       for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < (H_ - top) * .8 || fs < 20) break; fs *= .9; }
       x2.save(); x2.translate(m, top + m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
     }
@@ -3293,14 +3294,14 @@ async function tapePhotos(L, stage) {
       const lim = (x, lo, hi) => lo > hi ? (lo + hi) / 2 : clamp(x, lo, hi);
       const du = lim(uF * hu, -hu + mg * cm - u0, hu - mg * cm - u1), dv = lim(vF * hv, -hv + mg * cm - v0, hv - mg * cm - v1);
       const p = c.clone().addScaledVector(u, du).addScaledVector(v, dv);
-      let top = -Infinity, low = Infinity, miss = 0;
+      let top = -Infinity, low = Infinity, miss = 0; const hs = [];
       const na = clamp(Math.ceil((u1 - u0) / cm / 1.2), 4, step), nb = clamp(Math.ceil((v1 - v0) / cm / 1.2), 4, step);   // about every 1.2 cm under it
       for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) {
         const q = p.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, u0 + (u1 - u0) * a / na).addScaledVector(v, v0 + (v1 - v0) * b / nb);
         rc.set(f.localToWorld(q), n.clone().negate().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(solids, false)[0];
-        if (!hq) { miss++; continue; } const hd = f.worldToLocal(hq.point.clone()).dot(n); top = Math.max(top, hd); low = Math.min(low, hd); }
+        if (!hq) { miss++; continue; } const hd = f.worldToLocal(hq.point.clone()).dot(n); hs.push(hd); top = Math.max(top, hd); low = Math.min(low, hd); }
       if (top > -Infinity) p.addScaledVector(n, top - p.dot(n)); else p.addScaledVector(n, ab(n).dot(size) / 2 + c.dot(n) - p.dot(n));
-      return { p, n, u, v, rise: (top - low) / cm, miss };   // rise: how far, in cm, the lowest point under it is below where it sits
+      return { p, n, u, v, rise: (top - low) / cm, miss, sup: hs.filter(x => top - x < cm * .35).length / Math.max(1, hs.length) };   // sup: share of it resting on something   // rise: how far, in cm, the lowest point under it is below where it sits
     };
     L.seat = L.seat || {}; L.seat[t.n] = seat;
     const { p, n, u, v } = seat(t.u, t.v);
@@ -3360,15 +3361,16 @@ const elInspect = document.getElementById('inspect');
 function inspect(obj, meta) {
   return new Promise(async res => {
     if (obj.parent) inspectScene.attach(obj); else inspectScene.add(obj);
+    const fm = obj.userData.frontM, e0 = fm ? fm.emissiveIntensity : 0;   // a print off a parcel loses its glow in her hands, so it shows its own colours
     const d = 1.9;
-    const fit = Math.min(viewHeightAt(d) * .62 / obj.userData.h, viewWidthAt(d) * .82 / obj.userData.w);
+    const fit = Math.min(viewHeightAt(d) * .62 / obj.userData.h, viewWidthAt(d) * .82 / obj.userData.w) * (obj.userData.frontM ? .8 : 1);   // photos a fifth smaller
     const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion);
     const target = camera.position.clone().addScaledVector(fwd, d);
     const p0 = obj.position.clone(), s0 = obj.scale.x, q0 = obj.quaternion.clone(), q1 = camera.quaternion.clone();
     document.getElementById('inspect-title').textContent = meta.title; document.getElementById('inspect-sub').textContent = meta.sub;
     document.body.classList.add('inspecting'); elInspect.classList.remove('hidden'); document.getElementById('hud').classList.add('hidden');
     SFX.paperUp();
-    await tween(600, k => { obj.position.lerpVectors(p0, target, k); obj.scale.setScalar(lerp(s0, fit, k)); obj.quaternion.slerpQuaternions(q0, q1, k); darkMat.opacity = k * .86; }, ease.out);
+    await tween(600, k => { obj.position.lerpVectors(p0, target, k); obj.scale.setScalar(lerp(s0, fit, k)); obj.quaternion.slerpQuaternions(q0, q1, k); darkMat.opacity = k * .86; if (fm) fm.emissiveIntensity = e0 * (1 - k); }, ease.out);
     // spin: one full slow turn, easing out; the frame loop keeps SPIN_K of the speed each frame (93% after a drag), so a start of
     // 2pi x (1 - k) / k (it is cut before the first step) adds up to exactly one turn and it settles facing her. A touch catches it like any drag.
     const SPIN_K = .978;
@@ -3749,7 +3751,7 @@ function frame(now) {
   if (document.body.classList.contains('orders') && ++coverN > 8) { if (sh) camera.position.sub(sh); return; }   // under the order page's map: drawn a few times (shaders compile), then left alone
   const tr = performance.now(); renderer.clear(); renderer.render(scene, camera); if (Q.has('perf')) { if (performance.now() - tr > 60) console.log('perf render', Math.round(performance.now() - tr), current && current.title); const np = renderer.info.programs.length; if (np !== frame.np) { console.log('perf programs', frame.np, '>', np, current && current.title, renderer.info.programs.slice(frame.np || 0).map(p => p.name).join(','));
       if (Q.has('perfkey')) renderer.info.programs.slice(frame.np || 0).forEach(p => { const o = renderer.info.programs.find(q => q !== p && q.name === p.name); if (o) { const a = o.cacheKey.split(','), b = p.cacheKey.split(','); console.log('perf key', p.name, b.map((x, i) => x !== a[i] ? i + ':' + a[i] + '>' + x : '').filter(Boolean).join(' ').slice(0, 400)); } }); frame.np = np; } }
-  if (darkMat.opacity > .001 || inspectScene.children.length > 3) { renderer.clearDepth(); const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = 1.05; renderer.render(inspectScene, camera); renderer.toneMappingExposure = ex; }   // photos and inspected things keep their own, brighter exposure
+  if (darkMat.opacity > .001 || inspectScene.children.length > 3) { renderer.clearDepth(); const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = 1; renderer.render(inspectScene, camera); renderer.toneMappingExposure = ex; }   // photos and inspected things keep their own exposure, true to the print
   if (sh) camera.position.sub(sh);
 }
 requestAnimationFrame(frame);
@@ -3878,7 +3880,7 @@ const signBtn = document.getElementById('sign'), signFill = signBtn.querySelecto
 let signRaf = 0, signed = false;
 // the scan is a long hold, and it can start at once: the cargo keeps loading underneath. If she lets go before it is in, the line
 // below the ring shows how much has arrived and the order opens by itself when it has
-const SCAN_MS = 3200; let readyRes = () => {};
+const SCAN_MS = 2130; let readyRes = () => {};
 signBtn.addEventListener('pointerdown', e => {
   e.preventDefault(); if (signed || signBtn.classList.contains('fail')) return; signBtn.classList.add('press'); const t0 = performance.now(); let lastBuzz = 0;
   const tick = now => { const k = clamp((now - t0) / SCAN_MS, 0, 1); signFill.style.strokeDashoffset = String(SIGN_C * (1 - k));
@@ -3979,8 +3981,10 @@ async function openOrder() {
 const odGo = document.getElementById('od-go'), odLbl = odGo.querySelector('span'), odFill = odGo.querySelector('.od-fill'), GO_HOLD = 900;
 let goStep = 0, goRaf = 0, goT0 = 0, goBusy = false;
 function armGo(label) { odLbl.textContent = label; odGo.classList.remove('press'); odFill.style.transition = 'none'; odFill.style.transform = 'scaleX(0)'; }
-function goRelease() {   // let go early: the line runs back
-  if (goBusy || !goT0) return; cancelAnimationFrame(goRaf); goT0 = 0;
+function goRelease() {   // let go early: the line runs back. A quick tap first throws it well along, so she sees the button fills while held
+  if (goBusy || !goT0) return; cancelAnimationFrame(goRaf); const k = (performance.now() - goT0) / GO_HOLD; goT0 = 0;
+  if (k < .45) { odFill.style.transition = 'transform .14s cubic-bezier(.2,.8,.3,1)'; odFill.style.transform = 'scaleX(.45)'; if (navigator.vibrate) navigator.vibrate(6);
+    setTimeout(() => { if (goT0) return; odFill.style.transition = 'transform .4s cubic-bezier(.5,0,.75,0)'; odFill.style.transform = 'scaleX(0)'; }, 160); return; }
   odFill.style.transition = 'transform .2s'; odFill.style.transform = 'scaleX(0)';
 }
 odGo.addEventListener('pointerdown', e => {
