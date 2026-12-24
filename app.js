@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227i';
+import { createRouteMap, STOPS, km } from './map.js?v=1227j';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -13,22 +13,38 @@ const CONFIG = {
   tagTo: 'BGY',              // airport code on the Wizz Air bag tag
   sender: 'Mert Emrem',              // your name, under the photo on the order page (empty shows a placeholder)
 };
-// placeholder photos (one falls out of each package): src null draws a placeholder
-const PHOTOS = [   // placeholders until the real photos and words arrive
-  { kind: 'polaroid', src: null, caption: 'caption 1', hue: 18 },
-  { kind: 'print', src: null, orient: 'land', back: 'back of photo 2', hue: 200 },
-  { kind: 'polaroid', src: null, caption: 'caption 3', hue: 330 },
-  { kind: 'print', src: null, orient: 'port', back: 'back of photo 4', hue: 45 },
-  { kind: 'polaroid', src: null, caption: 'caption 5', hue: 150 },
-  { kind: 'print', src: null, orient: 'land', back: 'back of photo 6', hue: 260 },
-  { kind: 'note', src: null, text: '6769' },   // the lock code; src = a photo of the real note later
-];
-const NOTE = PHOTOS.findIndex(p => p.kind === 'note');
+// the photos: img/photos/p01.jpg to p19.jpg (small copies for the parcels in img/photos/t/)
+// what is written on the back of each, by its number; \n starts a new line. Latin and Cyrillic both work
+const BACKS = {
+  1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: '',
+  11: '', 12: '', 13: '', 14: '', 15: '', 16: '', 17: '', 18: '', 19: '',
+};
+// the photo that falls out of each parcel once it is open (the crate's also has the lock code on its back);
+// every other photo is taped to the outside of a parcel, from the crate in, and is lost if she opens the parcel without taking it
+const FALLS = { container: 1, crate: 2, suitcase: 3, cardboard: 4, gift: 5, mailer: 6 };
+const PHOTO_N = 19, pad2 = i => String(i).padStart(2, '0');
+const PHOTOS = Array.from({ length: PHOTO_N }, (_, i) => ({ src: `img/photos/p${pad2(i + 1)}.jpg`, thumb: `img/photos/t/p${pad2(i + 1)}.jpg`, back: BACKS[i + 1] || '' }));
+const STAGE_KEYS = ['container', 'crate', 'case', 'suitcase', 'cardboard', 'gift', 'mailer'];
 // what falls out after each parcel opens (index = stage)
-const DROPS = [[0], [1, NOTE], [], [2], [3], [4], [5]];
+const DROPS = STAGE_KEYS.map(k => FALLS[k] ? [FALLS[k] - 1] : []);
+const CODE_PHOTO = FALLS.crate - 1;
+// where the others go: per stage, in order; the photos not in FALLS fill these slots by number. face: the side of the parcel
+// (front, back, left, right, bottom), u and v: where on it, -1 to 1; long: the print's long edge in cm
+const TAPED = {
+  1: [{ style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'front', u: .25, v: -.15, long: 28, tut: true }, { style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'left', u: 0, v: 0, long: 28 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 30 }],
+  2: [{ style: 'window', face: 'right', u: 0, v: 0, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'bottom', u: 0, v: 0, long: 22 }],
+  3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
+  4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
+  5: [{ style: 'envelope', face: 'right', u: 0, v: 0, long: 14 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
+  6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 11, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 11, rot: -.05 }],
+};
+{ const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
+// each parcel's longest side in cm, so the prints on it are the right size
+const REAL_CM = { 1: 110, 2: 62, 3: 70, 4: 46, 5: 34, 6: 33 };
 const Q = new URLSearchParams(location.search);
 const DEBUG_STAGE = Q.has('stage') ? +Q.get('stage') : null;
 const AUTO = Q.has('auto');
+const AGAIN = (() => { try { const a = sessionStorage.getItem('again') === '1'; sessionStorage.removeItem('again'); return a; } catch (e) { return false; } })();
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.getElementById('c');
@@ -1976,7 +1992,7 @@ async function makeSuitcase() {   // long to build: it hands the thread back bet
       if (solved) return; const d = ((angDigit(w.ang) % 10) + 10) % 10;
       const a1 = digitAng(d) + Math.round((w.ang - digitAng(d)) / (Math.PI * 2)) * Math.PI * 2, from = w.ang; w.val = d;
       tween(140, k => { w.ang = lerp(from, a1, k); w.spin.rotation.y = w.ang; }, ease.out); SFX.tick(.2);
-      if (code() === LOCK_CODE) unlock(); else if (++tries === 8) { setHint('The note from the crate has the code'); const b = document.getElementById('album-btn'); b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); }
+      if (code() === LOCK_CODE) unlock(); else if (++tries === 8) { setHint('Turn the photos over'); const b = document.getElementById('album-btn'); b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); }
     };
   });
   async function focus() {
@@ -3020,73 +3036,55 @@ function makeRecord() {
 }
 
 // ---------------------------------------------------------------- photos
-function placeholderPhoto(x, w, h, p, n) {
-  const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, `hsl(${p.hue},45%,62%)`); gr.addColorStop(1, `hsl(${(p.hue + 40) % 360},40%,28%)`);
-  x.fillStyle = gr; x.fillRect(0, 0, w, h);
-  x.fillStyle = `hsla(${(p.hue + 30) % 360},80%,85%,.8)`; x.beginPath(); x.arc(w * .7, h * .35, h * .1, 0, 7); x.fill();
-  x.fillStyle = `hsla(${(p.hue + 180) % 360},25%,18%,.85)`; x.beginPath(); x.moveTo(0, h * .75); for (let i = 0; i <= 10; i++) x.lineTo(w * i / 10, h * (.65 + Math.sin(i * 1.3 + n) * .06)); x.lineTo(w, h); x.lineTo(0, h); x.fill();
-  x.fillStyle = 'rgba(255,255,255,.85)'; x.font = `300 ${h * .07}px "Barlow Condensed"`; x.textAlign = 'center'; x.fillText('PHOTO ' + (n + 1), w / 2, h * .48);
-  x.textAlign = 'left';
-  speckle(x, w, h, 4000, '#fff', .06, 2);
+// prints with a thin white border, in each photo's own shape. Only the one she is holding is full size; the parcels carry small copies
+const HAND = px => `400 ${px}px "Reenie Beanie", Caveat`;   // the handwriting font has no Cyrillic: those letters come from Caveat
+function wrapLines(x, text, maxW) {
+  const out = [];
+  for (const para of text.split('\n')) { let line = '';
+    for (const w of para.split(' ')) { const t = line ? line + ' ' + w : w; if (line && x.measureText(t).width > maxW) { out.push(line); line = w; } else line = t; }
+    out.push(line); }
+  return out;
 }
-const photoCache = {};
-function photoTextures(n) {
-  if (photoCache[n]) return photoCache[n];
-  const p = PHOTOS[n]; let front, back, w, h;
-  if (p.kind === 'note') {   // torn notebook page, folded once
-    w = 1.05; h = .78; const W_ = 1050, H_ = 780;
-    const [c, x] = cv(W_, H_); x.fillStyle = '#f4f1e6'; x.fillRect(0, 0, W_, H_); speckle(x, W_, H_, 2500, '#a89f88', .1, 2);
-    x.strokeStyle = 'rgba(90,130,190,.35)'; x.lineWidth = 2; for (let y = 120; y < H_; y += 62) { x.beginPath(); x.moveTo(0, y); x.lineTo(W_, y); x.stroke(); }
-    x.strokeStyle = 'rgba(200,70,70,.4)'; x.beginPath(); x.moveTo(110, 0); x.lineTo(110, H_); x.stroke();
-    const fold = x.createLinearGradient(0, H_ / 2 - 20, 0, H_ / 2 + 20); fold.addColorStop(0, 'rgba(0,0,0,0)'); fold.addColorStop(.5, 'rgba(0,0,0,.09)'); fold.addColorStop(.55, 'rgba(255,255,255,.4)'); fold.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = fold; x.fillRect(0, H_ / 2 - 20, W_, 40);
-    if (p.img) x.drawImage(p.img, 0, 0, W_, H_);
-    else { x.fillStyle = '#1d2547'; x.font = '400 300px "Reenie Beanie"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.save(); x.translate(W_ / 2 + 20, H_ / 2 + 10); x.rotate(-.05); x.fillText(p.text, 0, 0); x.restore(); }
-    x.fillStyle = 'rgba(120,105,80,.25)'; for (let X = 0; X < W_; X += 3) x.fillRect(X, 0, 3, 4 + Math.random() * 9);   // perforation tear
-    front = c;
-    const [c2, x2] = cv(W_, H_); x2.fillStyle = '#efebdf'; x2.fillRect(0, 0, W_, H_); speckle(x2, W_, H_, 2500, '#a89f88', .1, 2);
-    x2.save(); x2.translate(W_, 0); x2.scale(-1, 1); x2.globalAlpha = .08; x2.drawImage(c, 0, 0); x2.restore();
-    back = c2;
-  } else if (p.kind === 'polaroid') {
-    w = .88; h = 1.07;
-    const [c, x] = cv(880, 1070); x.fillStyle = '#f3f0e8'; x.fillRect(0, 0, 880, 1070); speckle(x, 880, 1070, 3000, '#b8b0a0', .12, 2);
-    x.save(); x.beginPath(); x.rect(55, 55, 770, 770); x.clip(); x.translate(55, 55); placeholderPhoto(x, 770, 770, p, n); x.restore();
-    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(55, 55, 770, 3);
-    x.fillStyle = '#1f2a55'; x.font = '400 76px "Reenie Beanie"'; x.textAlign = 'center'; x.fillText(p.caption, 440, 960);
-    front = c;
-    const [c2, x2] = cv(880, 1070); x2.fillStyle = '#26272a'; x2.fillRect(0, 0, 880, 1070); speckle(x2, 880, 1070, 4000, '#000', .3, 2);
-    x2.fillStyle = 'rgba(255,255,255,.08)'; x2.fillRect(40, 40, 800, 800); x2.fillStyle = 'rgba(255,255,255,.25)'; x2.font = '300 22px "Barlow Condensed"'; x2.fillText('INSTANT FILM 0' + (n + 1), 50, 1010);
-    back = c2;
-  } else {
-    const land = p.orient === 'land'; const W_ = land ? 1500 : 1000, H_ = land ? 1000 : 1500; w = land ? 1.5 : 1; h = land ? 1 : 1.5;
-    const [c, x] = cv(W_, H_); x.fillStyle = '#fbfaf6'; x.fillRect(0, 0, W_, H_);
-    x.save(); x.beginPath(); x.rect(28, 28, W_ - 56, H_ - 56); x.clip(); x.translate(28, 28); placeholderPhoto(x, W_ - 56, H_ - 56, p, n); x.restore();
-    x.fillStyle = 'rgba(255,170,60,.9)'; x.font = '400 34px monospace'; x.textAlign = 'right'; x.fillText("'25 12 24", W_ - 60, H_ - 60);
-    front = c;
-    const [c2, x2] = cv(W_, H_); x2.fillStyle = '#f1eee4'; x2.fillRect(0, 0, W_, H_); speckle(x2, W_, H_, 3000, '#9a9280', .1, 2);
-    x2.save(); x2.rotate(-.35); x2.fillStyle = 'rgba(120,120,140,.12)'; x2.font = '300 26px "Barlow Condensed"';
-    for (let r = -10; r < 40; r++) for (let k = -5; k < 12; k++) x2.fillText('PHOTO PAPER', k * 240 + (r % 2) * 120, r * 60); x2.restore();
-    x2.fillStyle = '#1f2a55'; x2.font = `400 ${land ? 84 : 78}px "Reenie Beanie"`;
-    p.back.split('\n').forEach((line, i) => x2.fillText(line, 90, 200 + i * 105));
-    x2.font = '400 54px "Reenie Beanie"'; x2.fillStyle = '#5a2a20'; 
-    back = c2;
+const thumbImgs = {};
+async function photoTextures(n, small = false) {
+  const p = PHOTOS[n], im = await (small ? (thumbImgs[n] ||= cImg(p.thumb)) : cImg(p.src));
+  const ar = im.width / im.height, Lg = small ? 360 : 1280, land = ar >= 1;
+  const iw = land ? Lg : Math.round(Lg * ar), ih = land ? Math.round(Lg / ar) : Lg, b = Math.round(Math.min(iw, ih) * .035);
+  const W_ = iw + 2 * b, H_ = ih + 2 * b, k = 1.5 / Math.max(W_, H_), w = W_ * k, h = H_ * k;
+  const [c, x] = cv(W_, H_); x.fillStyle = '#f6f4ee'; x.fillRect(0, 0, W_, H_); x.drawImage(im, b, b, iw, ih);
+  x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(b, b, iw, Math.max(1, b * .06));
+  let bc;
+  if (small) { [bc] = cv(8, 8); bc.getContext('2d').fillStyle = '#efece3'; bc.getContext('2d').fillRect(0, 0, 8, 8); }   // faces the parcel: never seen
+  else {
+    let x2; [bc, x2] = cv(W_, H_); x2.fillStyle = '#efece3'; x2.fillRect(0, 0, W_, H_); speckle(x2, W_, H_, 3000, '#9a9280', .1, 2);
+    x2.save(); x2.rotate(-.35); x2.fillStyle = 'rgba(120,120,140,.11)'; x2.font = '300 24px "Barlow Condensed"';
+    for (let r = -12; r < 50; r++) for (let q = -6; q < 14; q++) x2.fillText('PHOTO PAPER', q * 230 + (r % 2) * 115, r * 56); x2.restore();
+    const m = Math.min(W_, H_) * .09, unit = Math.sqrt(W_ * H_);
+    x2.fillStyle = '#1f2a55'; x2.textBaseline = 'alphabetic';
+    let fs = unit * .068, lines;
+    for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < H_ * (n === CODE_PHOTO ? .5 : .8) || fs < 20) break; fs *= .9; }
+    x2.save(); x2.translate(m, m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
+    if (n === CODE_PHOTO) { x2.save(); x2.font = HAND(unit * .2); x2.textAlign = 'right'; x2.translate(W_ - m, H_ - m * .9); x2.rotate(-.06); x2.fillText(LOCK_CODE, 0, 0); x2.restore(); }
   }
-  const ft = tex(front), bt = tex(back); [ft, bt].forEach(t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
-  return photoCache[n] = { ft, bt, w, h, front };
+  const ft = tex(c), bt = tex(bc); [ft, bt].forEach(t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
+  return { ft, bt, w, h };
 }
-function makePhoto(n, glint = false) {
-  const { ft, bt, w, h } = photoTextures(n);
+async function makePhoto(n, o = {}) {
+  const { ft, bt, w, h } = await photoTextures(n, o.small);
   const edge = std({ color: '#ece8de' });
-  const glossy = PHOTOS[n].kind === 'print';
-  const frontM = new THREE.MeshPhysicalMaterial({ map: ft, roughness: glossy ? .25 : .6, clearcoat: glossy ? .8 : .2 });
-  if (glint) addSheen(frontM, .35);
+  const frontM = new THREE.MeshPhysicalMaterial({ map: ft, roughness: .3, clearcoat: .7 });
+  if (o.small) Object.assign(frontM, { emissive: new THREE.Color(0xffffff), emissiveMap: ft, emissiveIntensity: .2 });   // on a parcel in the dark set: kept readable
+  if (o.glint) addSheen(frontM, .35);
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .008), [edge, edge, edge, edge, frontM, std({ map: bt, roughness: .85 })]);
   const g_ = new THREE.Group(); g_.add(m); g_.userData = { n, w, h, frontM };
   return g_;
 }
+function disposePhoto(g_) { g_.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); [].concat(o.material).forEach(mt => { if (mt.map) mt.map.dispose(); mt.dispose(); }); }); }
 const collected = new Set();
 const TOTAL = PHOTOS.length;
+let dropsShown = 0;
 async function dropPhoto(n, from) {
-  const ph = makePhoto(n, true); ph.scale.setScalar(.05); ph.position.copy(from); scene.add(ph);
+  const ph = await makePhoto(n, { glint: true }); ph.scale.setScalar(.05); ph.position.copy(from); scene.add(ph);
   const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
   const target = camera.position.clone().addScaledVector(fwd, 3.2).addScaledVector(up, .15);
   const hover = Math.min(viewHeightAt(3.2) * .42 / ph.userData.h, viewWidthAt(3.2) * .62 / ph.userData.w);
@@ -3105,13 +3103,100 @@ async function dropPhoto(n, from) {
   if (AUTO) setTimeout(tapped, 300);
   await tappedP;
   gestureFn = null; current.interactive = saved; setHint(''); sheenOff(ph.userData.frontM);
-  await inspect(ph, { ...photoMeta(n), spin: true });   // the first look starts with a spin, to show it can be turned
-  collect(n);
+  await inspect(ph, { ...photoMeta(n), spin: dropsShown++ < 2 });   // the first two start with a spin, to show they can be turned
+  collect(n); disposePhoto(ph);
 }
-function photoMeta(n) {
-  const p = PHOTOS[n];
-  if (p.kind === 'note') return { title: 'Note', sub: 'Keep this. Drag to turn.' };
-  return { title: (p.kind === 'polaroid' ? 'Polaroid ' : 'Photograph ') + String(n + 1).padStart(2, '0'), sub: 'Drag to turn.' };
+function photoMeta(n) { return { title: 'Photograph ' + pad2(n + 1), sub: 'Drag to turn.' }; }
+// ---------------------------------------------------------------- prints taped to the outside of a parcel: a tap takes one
+// face: [out, right, up] as she sees that side (the underside with the front edge at the top, as it is when she tips the parcel up)
+const FACES = { front: [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], back: [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)], left: [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)],
+  right: [V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)], bottom: [V(0, -1, 0), V(1, 0, 0), V(0, 0, 1)] };
+function filmTex(W, H, draw) { const k = 512 / Math.max(W, H); const [c, x] = cv(Math.round(W * k), Math.round(H * k)); draw(x, c.width, c.height, k); const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }
+function filmMat(map, o = {}) { return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: .12, metalness: 0, envMap: caseEnv(), envMapIntensity: .9, polygonOffset: true, polygonOffsetFactor: -2, ...o }); }
+function plane(w, h, mat, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.userData.noCast = true; return m; }
+function tapeStrip(kind, len, wid) {   // one torn length of tape, in cm
+  let mat;
+  if (kind === 'clear') mat = cbClearTape();
+  else mat = filmMat(filmTex(len, wid, (x, w, h) => {
+    if (kind === 'gaffer') { x.fillStyle = '#1d1f21'; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, '#5a5e62', .25, 2); x.fillStyle = 'rgba(255,255,255,.04)'; for (let y = 0; y < h; y += 3) x.fillRect(0, y, w, 1); }
+    else { x.fillStyle = 'rgba(238,230,214,.9)'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(178,52,44,.75)'; x.lineWidth = h * .12; for (let X = -h; X < w + h; X += h * .45) { x.beginPath(); x.moveTo(X, h); x.lineTo(X + h, 0); x.stroke(); } }
+    x.globalCompositeOperation = 'destination-out';   // torn ends
+    for (const e of [0, w]) { x.beginPath(); x.moveTo(e, 0); for (let y = 0; y <= h; y += h / 8) x.lineTo(e + (e ? -1 : 1) * Math.random() * h * .12, y); x.lineTo(e, h); x.lineTo(e ? w + 5 : -5, h); x.lineTo(e ? w + 5 : -5, 0); x.fill(); }
+  }), { roughness: kind === 'gaffer' ? .85 : .5, envMapIntensity: kind === 'gaffer' ? .15 : .4, opacity: 1 });
+  const m = plane(len, wid, mat); return m;
+}
+async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, slide, W, H }
+  const ph = await makePhoto(t.n, { small: true, glint: true }), sc = t.long / 1.5; ph.scale.setScalar(sc);
+  const pw = ph.userData.w * sc, phh = ph.userData.h * sc, g = new THREE.Group(); g.add(ph);
+  const out = { g, photo: ph, strips: [], slide: 0, W: pw, H: phh };
+  if (t.style === 'pouch' || t.style === 'window') {
+    const band = t.print ? 3.2 : 0, fr = t.style === 'window' ? 1.3 : 1, W = pw + 2 * fr, H = phh + 2 * fr + band;
+    ph.position.set(0, -H / 2 + fr + phh / 2, .12); out.slide = phh + fr + band + .5; out.W = W; out.H = H;
+    g.add(plane(W, H, filmMat(filmTex(W, H, (x, w, h, k) => {
+      if (t.style === 'window') { x.fillStyle = '#2a2d31'; x.fillRect(0, 0, w, h); x.clearRect(fr * k, fr * k, w - 2 * fr * k, h - 2 * fr * k); x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(fr * k, fr * k, w - 2 * fr * k, h - 2 * fr * k);
+        x.fillStyle = '#14161a'; x.beginPath(); x.roundRect(w / 2 - 1.4 * k, .35 * k, 2.8 * k, .55 * k, .25 * k); x.fill(); }
+      else { x.fillStyle = 'rgba(255,255,255,.07)'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = .35 * k; x.strokeRect(.2 * k, .2 * k, w - .4 * k, h - .4 * k);
+        x.fillStyle = '#f2f0ea'; x.fillRect(0, 0, w, band * k); x.fillStyle = '#b8231c'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, t.print, w / 2, band * k * .55, band * k * .62, w * .9, 700); }
+    }), { roughness: t.style === 'window' ? .35 : .1 }), 0, 0, .3));
+  } else if (t.style === 'sleeve' || t.style === 'envelope') {
+    const env = t.style === 'envelope', W = pw + (env ? 1.6 : .8), H = phh * (env ? .62 : .7), y0 = -phh / 2 - (env ? .5 : .3);
+    out.slide = phh + .8; out.W = W; out.H = phh + .6;
+    const col = env ? '#8f1d1b' : null;
+    if (env) { const fl = W * .42; g.add(plane(W, H + fl, std({ map: filmTex(W, H + fl, (x, w, h, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, fl * k); x.lineTo(w / 2, 0); x.lineTo(w, fl * k); x.lineTo(w, h); x.lineTo(0, h); x.fill(); speckle(x, w, h, 600, '#000', .12, 2); }), transparent: true, alphaTest: .5, roughness: .8 }), 0, y0 + (H + fl) / 2, .02)); }
+    ph.position.set(0, 0, .12);
+    g.add(plane(W, H, env ? std({ map: filmTex(W, H, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, '#000', .12, 2);
+        x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w * .5, h * .58); x.lineTo(w, 0); x.lineTo(w, h * .04); x.lineTo(w * .5, h * .64); x.lineTo(0, h * .04); x.fill(); }), roughness: .75 })
+      : filmMat(filmTex(W, H, (x, w, h) => { x.fillStyle = 'rgba(236,232,222,.78)'; x.fillRect(0, 0, w, h); speckle(x, w, h, 1500, '#fff', .2, 3); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, 0, w, 2); }), { roughness: .6, envMapIntensity: .3 }),
+    0, y0 + H / 2, .3));
+  } else {
+    ph.position.z = .1;
+    const k = t.tape, wid = k === 'gaffer' ? 3.6 : k === 'washi' ? 1.6 : 2.2;
+    const spots = k === 'washi' ? [[-1, 1, -.785], [1, 1, .785], [-1, -1, .785], [1, -1, -.785]].map(([sx, sy, r]) => [sx * pw / 2 * .92, sy * phh / 2 * .92, r, 5.5])
+      : [[0, phh / 2, 0, pw * .62], [0, -phh / 2, 0, pw * .62]];
+    for (const [x0, y0, r, len] of spots) { const m = tapeStrip(k, len, wid); m.position.set(x0, y0, .2); m.rotation.z = r + (Math.random() - .5) * .06; m.userData.z0 = .2; m.userData.r0 = m.rotation.z; m.userData.o0 = m.material.opacity; g.add(m); out.strips.push(m); }
+    out.W = pw + 1; out.H = phh + wid;
+  }
+  return out;
+}
+async function tapePhotos(L, stage) {
+  const slots = TAPED[stage]; if (!slots) return;
+  const f = L.floater; f.updateMatrixWorld(true);
+  const box = parcelBox(L), c = box.getCenter(V()), size = box.getSize(V()), cm = Math.max(size.x, size.y, size.z) / REAL_CM[stage];
+  const solids = []; f.traverse(o => { if (!o.isMesh || o.userData.proxy) return; const m = [].concat(o.material)[0]; if (!m || m.visible === false || (m.transparent && m.opacity === 0)) return;
+    for (let p = o; p && p !== f; p = p.parent) if (!p.visible || p === L.anchor) return; solids.push(o); });
+  L.solids = solids; L.taped = [];
+  const rc = new THREE.Raycaster(), ab = v => V(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
+  for (const t of slots) {
+    const [n, u, v] = FACES[t.face];
+    const o = c.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, t.u * ab(u).dot(size) / 2).addScaledVector(v, t.v * ab(v).dot(size) / 2);
+    rc.set(f.localToWorld(o.clone()), n.clone().negate().transformDirection(f.matrixWorld));
+    const hit = rc.intersectObjects(solids, false)[0];
+    const p = hit ? f.worldToLocal(hit.point.clone()) : o.addScaledVector(n, -2);
+    const h = await tapedHolder(t); Object.assign(t, h);
+    h.g.scale.setScalar(cm); h.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n)); h.g.rotateZ(t.rot || (Math.random() - .5) * .08);
+    h.g.position.copy(p).addScaledVector(n, cm * .05); f.add(h.g);
+    const hit_ = plane(h.W + 1, h.H + 1, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0, .5);
+    hit_.userData.proxy = true; hit_.userData.taped = t; h.g.add(hit_); t.hit = hit_;
+    L.taped.push(t);
+    if (t.tut) {   // the first one teaches it: the finger and the hint point at it until she takes it or starts on the parcel
+      L.tutorial = t; L.hint0 = L.hint; L.hint = 'Take the photo'; const g0 = L.gesture;
+      L.gesture = () => !t.done ? { a: hit_.getWorldPosition(V()) } : g0 && g0();
+    }
+  }
+}
+function endTutorial(L) { const t = L && L.tutorial; if (!t || t.done) return; t.done = true; L.hint = L.hint0; if (current === L) setHint(L.hint); }
+async function takeTaped(t) {
+  const L = current; if (!L || !L.taped || !L.taped.includes(t) || insp || transitioning) return;
+  L.taped = L.taped.filter(x => x !== t); sheenOff(t.photo.userData.frontM); endTutorial(L); lastInteract = performance.now();
+  const fullP = makePhoto(t.n);   // the full print loads while this one comes off
+  haptic(8);
+  if (t.strips.length) { SFX.crinkle(.35, .22); await tween(380, k => t.strips.forEach((s, i) => { s.position.z = s.userData.z0 + k * 3; s.rotation.z = s.userData.r0 + k * (i % 2 ? .7 : -.7); s.material.opacity = s.userData.o0 * (1 - k); }), ease.out); t.strips.forEach(s => s.visible = false); }
+  else { SFX.crinkle(.5, .16); const y0 = t.photo.position.y; await tween(560, k => { t.photo.position.y = y0 + k * t.slide; }, ease.inOut); }
+  const full = await fullP;
+  t.photo.updateMatrixWorld(true); t.photo.matrixWorld.decompose(full.position, full.quaternion, full.scale);
+  scene.add(full); t.photo.visible = false; t.hit.removeFromParent();
+  await inspect(full, photoMeta(t.n));
+  collect(t.n); disposePhoto(full);
 }
 function collect(n) {
   if (collected.has(n)) return;
@@ -3171,10 +3256,10 @@ function openAlbum() {
   document.getElementById('album-head-count').textContent = `${collected.size}/${TOTAL}`;
   for (let i = 0; i < TOTAL; i++) {
     const s = document.createElement('div'); s.className = 'slot' + (collected.has(i) ? ' have' : '');
-    if (collected.has(i)) { const im = document.createElement('img'); im.src = photoTextures(i).front.toDataURL('image/jpeg', .7); im.style.setProperty('--r', ((i * 37) % 9 - 4) + 'deg'); s.appendChild(im);
-      s.onclick = () => { closeAlbum(); const ph = makePhoto(i); const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion); ph.position.copy(camera.position).addScaledVector(fwd, 3); ph.scale.setScalar(.1); ph.quaternion.copy(camera.quaternion); inspect(ph, photoMeta(i)); };
+    if (collected.has(i)) { const im = document.createElement('img'); im.src = preURL(PHOTOS[i].thumb); im.style.setProperty('--r', ((i * 37) % 9 - 4) + 'deg'); s.appendChild(im);
+      s.onclick = async () => { closeAlbum(); const ph = await makePhoto(i); const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion); ph.position.copy(camera.position).addScaledVector(fwd, 3); ph.scale.setScalar(.1); ph.quaternion.copy(camera.quaternion); await inspect(ph, photoMeta(i)); disposePhoto(ph); };
     } else s.textContent = 'NOT FOUND';
-    const n = document.createElement('div'); n.className = 'n'; n.textContent = PHOTOS[i].kind === 'note' ? 'NOTE' : 'NO. ' + String(i + 1).padStart(2, '0'); s.appendChild(n);
+    const n = document.createElement('div'); n.className = 'n'; n.textContent = 'NO. ' + pad2(i + 1); s.appendChild(n);
     grid.appendChild(s);
   }
   elAlbum.classList.remove('hidden'); SFX.crinkle(.3, .15);
@@ -3186,7 +3271,7 @@ document.getElementById('album-close').addEventListener('click', closeAlbum);
 // ---------------------------------------------------------------- input
 const raycaster = new THREE.Raycaster();
 const pointers = new Map();
-let active = null, freeDrag = null, pinch0 = null;
+let active = null, freeDrag = null, pinch0 = null, tapTake = null;
 function ndcOf(ev) { return new THREE.Vector2(ev.clientX / innerWidth * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1); }
 function rayFrom(ev) { raycaster.setFromCamera(ndcOf(ev), camera); return raycaster; }
 canvas.addEventListener('pointerdown', ev => {
@@ -3200,7 +3285,11 @@ canvas.addEventListener('pointerdown', ev => {
   if (!current || transitioning) return;
   const rc = rayFrom(ev);
   const hits = rc.intersectObjects(current.interactive, false);
-  if (hits.length && hits[0].object.userData.down) { active = hits[0].object; active.userData.down(hits[0], ev, rc); return; }
+  // a taped print is taken on a tap, if no part of the parcel is in front of it; a drag that starts on it still turns the parcel
+  const th = current.taped && current.taped.length ? rc.intersectObjects(current.taped.map(t => t.hit), false)[0] : null;
+  const wall = th && rc.intersectObjects(current.solids, false)[0];
+  if (th && !(wall && wall.distance < th.distance - .002) && !(hits.length && hits[0].distance < th.distance)) tapTake = { t: th.object.userData.taped, x: ev.clientX, y: ev.clientY };
+  else if (hits.length && hits[0].object.userData.down) { endTutorial(current); active = hits[0].object; active.userData.down(hits[0], ev, rc); return; }
   freeDrag = { x: ev.clientX, y: ev.clientY, y0: current.userYaw, p0: current.userPitch };
   // turning the whole parcel from a close-up (the suitcase lock): back out to its normal view first; wide frames (the record) stay
   if (current.frame && !current.relaxing) {
@@ -3223,7 +3312,8 @@ canvas.addEventListener('pointermove', ev => {
 function endPointer(ev) {
   pointers.delete(ev.pointerId); if (pointers.size < 2) pinch0 = null;
   if (active) { active.userData.up && active.userData.up(ev); active = null; }
-  freeDrag = null;
+  if (tapTake && ev.type === 'pointerup' && Math.hypot(ev.clientX - tapTake.x, ev.clientY - tapTake.y) < 12) takeTaped(tapTake.t);
+  tapTake = null; freeDrag = null;
 }
 canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', ev => { if (insp) { ev.preventDefault(); insp.zoom = clamp(insp.zoom * Math.exp(-ev.deltaY * .0015), .6, 2.6); } }, { passive: false });
@@ -3338,7 +3428,7 @@ function opaqueAlpha(m) {
 }
 function build(i) {
   let tm = 0; const PT = [];
-  return builtP[i] ||= Promise.resolve().then(() => { tm = performance.now(); return makers[i](); }).then(L => {
+  return builtP[i] ||= Promise.resolve().then(() => { tm = performance.now(); return makers[i](); }).then(L => tapePhotos(L, i).then(() => L)).then(L => {
     PT.push(['make', performance.now() - tm]); return nextFrame().then(() => L); }).then(L => { let tq = performance.now(); const lap = n => { const t = performance.now(); PT.push([n, t - tq]); tq = t; };
     if (!L.root.parent) parking.add(L.root);
     L.root.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(opaqueAlpha); });
@@ -3376,6 +3466,7 @@ async function run(startAt = 0) {
     if (AUTO) setTimeout(() => cur.autoOpen(), 600);
     await cur.opened;
     gestureFn = null;
+    if (cur.taped) { cur.taped.forEach(t => sheenOff(t.photo.userData.frontM)); cur.taped = []; }   // prints left on it go with it
     if (!next) break;
     await wait(300);
     for (const n of DROPS[i] || []) await dropPhoto(n, cur.anchor.getWorldPosition(V()));
@@ -3480,8 +3571,8 @@ requestAnimationFrame(frame);
 // ---------------------------------------------------------------- preload: every file she will see arrives before the hold button opens
 const PRE_FONTS = ['400 40px "Reenie Beanie"', '500 40px "Barlow Condensed"', '600 40px "Barlow Condensed"', '16px "Share Tech Mono"', '30px "PS Neon"', '300 16px "CD Mono"', '500 16px "CD Mono"', '300 20px Saira', '400 16px "Source Sans 3"', '400 40px Caveat'];
 // images the scenes load later; a missing one is skipped. EXTRA is waited for, LATER (the record's art) comes in after the button opens
-const PRE_EXTRA = ['img/label.png', 'img/glyph.png', 'img/kp-logo.png', ...CRATE_IMGS];
-const PRE_LATER = [...DISCS.map(d => d.src), 'img/cover-front.jpg', 'img/cover-back.jpg', 'img/inside-left.jpg', 'img/inside-center.jpg', 'img/inside-right.jpg'];
+const PRE_EXTRA = [...PHOTOS.map(p => p.thumb), 'img/label.png', 'img/glyph.png', 'img/kp-logo.png', ...CRATE_IMGS];
+const PRE_LATER = [...DROPS.flat().map(n => PHOTOS[n].src), ...PHOTOS.filter((_, n) => !DROPS.flat().includes(n)).map(p => p.src), ...DISCS.map(d => d.src), 'img/cover-front.jpg', 'img/cover-back.jpg', 'img/inside-left.jpg', 'img/inside-center.jpg', 'img/inside-right.jpg'];
 // the files a glTF needs: its buffers and the images of materials that its scene uses
 function gltfDeps(j, base) {
   const mats = new Set(), out = [];
@@ -3645,7 +3736,7 @@ function showTerminal() {
     await routeMapP; target = 100;
   })().catch(e => { console.warn('terminal', e); target = 100; });
 }
-function takeOn() { if (!termReady || ordersOpen) return; termEl.classList.add('hidden'); showOrders(); }
+function takeOn() { if (!termReady || ordersOpen) return; initAudio(); ac && ac.resume && ac.resume(); termEl.classList.add('hidden'); showOrders(); if (AGAIN) setTimeout(openOrder, 700); }
 tmTake.addEventListener('click', takeOn);
 tmTake.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') takeOn(); });
 // the terminal's way of drawing a screen: its parts come in one after another, top to bottom, each with a short fade
@@ -3712,10 +3803,13 @@ async function goDone() {
 // the map shows the route in the room left between the conditions and the button
 function mapWindow() { const r = document.getElementById('od-win').getBoundingClientRect(); ordersEl.style.setProperty('--wt', Math.round(r.top) + 'px'); return { cy: (r.top + r.height / 2) / innerHeight, fill: .66 }; }
 addEventListener('resize', () => { if (takeOrder) { marquees(ordersEl); routeMap && routeMap.overview(mapWindow()); } });
+// Start again, from the results: the page reloads and goes straight to the terminal, then to the order
+document.getElementById('finale-again').addEventListener('click', () => { try { sessionStorage.setItem('again', '1'); } catch (e) {} location.reload(); });
+if (AGAIN && DEBUG_STAGE === null) { titleEl.classList.add('hidden'); showTerminal(); }
 if (DEBUG_STAGE !== null) {
   Promise.race([document.fonts.ready, wait(2500)]).then(() => { titleEl.classList.add('hidden'); run(DEBUG_STAGE); });
   addEventListener('error', e => { document.body.dataset.err = (document.body.dataset.err || '') + ' | ' + e.message + ' @' + e.lineno; });
   addEventListener('unhandledrejection', e => { document.body.dataset.err = (document.body.dataset.err || '') + ' | rej ' + (e.reason && (e.reason.stack || e.reason.message || e.reason)); });
   setInterval(() => { document.body.dataset.state = `cur=${current && current.title} trans=${transitioning} insp=${!!insp} photos=${collected.size}`; }, 200);
 }
-window.__dbg = { get current() { return current; }, setOpacity, updaters, camera, scene, run, renderer, V: THREE.Vector3, placeCamera, RC: THREE.Raycaster, initAudio, songLevel, get song() { return { gain: songGain && songGain.gain.value, t: ac && ac.currentTime, state: ac && ac.state }; } };
+window.__dbg = { get current() { return current; }, setOpacity, photoTextures, PHOTOS, get collected() { return collected.size; }, updaters, camera, scene, run, renderer, V: THREE.Vector3, placeCamera, RC: THREE.Raycaster, initAudio, songLevel, get song() { return { gain: songGain && songGain.gain.value, t: ac && ac.currentTime, state: ac && ac.state }; } };
