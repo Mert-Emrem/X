@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227l';
+import { createRouteMap, STOPS, km } from './map.js?v=1227m';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -133,7 +133,7 @@ function preURL(u) { return PRE.blobs.get(absURL(u)) || u; }
 THREE.DefaultLoadingManager.setURLModifier(preURL);
 
 // ---------------------------------------------------------------- audio (procedural stand-ins)
-let ac = null, master, noiseBuf, ambOut = null, hum = null;
+let ac = null, master, noiseBuf, ambOut = null, hum = null, verbIn = null;
 // the song for the record: fetched quietly in the background, decoded once there is an audio context, started at the first
 // flap and brought up in steps (it bypasses the effects bus, so the compressor never pumps it)
 const SONG_URL = 'audio/raindrops.mp3';
@@ -162,8 +162,18 @@ function initAudio() {
   master.connect(comp); comp.connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  { // a dark room: decaying noise that loses its top as it fades, for the sounds that want some space
+    const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const t = i / len; lp += ((Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) - lp) * (.75 - .6 * t); x[i] = lp; } }
+    const cv_ = ac.createConvolver(); cv_.buffer = ir; verbIn = ac.createGain(); verbIn.gain.value = .9; verbIn.connect(cv_).connect(master); }
   const b = ac.createBufferSource(); b.buffer = ac.createBuffer(1, 1, 22050); b.connect(ac.destination); b.start(0);
-  ambient();
+  ambient(); loadUiSnd();
+}
+const UI_SND = {}; let uiLoad = null;
+function loadUiSnd() { uiLoad ||= Promise.all(['data', 'sweep', 'move', 'select', 'accept'].map(n => fetch(preURL(`audio/ui-${n}.mp3`)).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => UI_SND[n] = buf).catch(e => console.warn('ui sound', n, e)))); }
+function uiSnd(n, v = .4, delay = 0) {   // falls back to the drawn confirm until the file is in
+  if (!ac) return; const b = UI_SND[n]; if (!b) { SFX.confirm(v * 1.5); return; }
+  const s_ = ac.createBufferSource(); s_.buffer = b; const o = g(v); s_.connect(o).connect(master); s_.start(ac.currentTime + delay);
 }
 function g(v = 1) { const n = ac.createGain(); n.gain.value = v; return n; }
 function envAt(node, t0, a, peak, d) {
@@ -175,10 +185,42 @@ function envAt(node, t0, a, peak, d) {
 function noise(t0, dur) { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t0, Math.random() * 1.5); s.stop(t0 + dur + .05); return s; }
 function osc(type, f, t0, dur) { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.start(t0); o.stop(t0 + dur + .05); return o; }
 function filt(type, f, q = 1) { const n = ac.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; }
+function aBus(v = 1, wet = 0) { const o = g(v); o.connect(master); if (wet && verbIn) o.connect(g(wet)).connect(verbIn); return o; }
+function aBurst(t, d, v, type, f, q, dest = master, a = .001) { const n = noise(t, d + .02), fl = filt(type, f, q), og = g(); envAt(og, t, a, v, d); n.connect(fl).connect(og).connect(dest); return fl; }
+function aTone(t, f, v, d, type = 'sine', dest = master, a = .004) { const o = osc(type, f, t, d + a); const og = g(); envAt(og, t, a, v, d); o.connect(og).connect(dest); return o; }
+function aRing(t, fs, v, d, dest = master) { fs.forEach((f, i) => aTone(t, f * (1 + (Math.random() - .5) * .01), v / (1 + i * .8), d / (1 + i * .5), 'sine', dest, .001)); }
+function aThump(t, f, v, d = .12, dest = master) { const o = osc('sine', f, t, d + .05); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .55, t + d); const og = g(); envAt(og, t, .003, v, d); o.connect(og).connect(dest); }
+function aPad(t, fs, v, att, d, lp = 800, wet = .5) { const out = aBus(1, wet), f = filt('lowpass', lp, .4), og = g(); og.gain.setValueAtTime(.0001, t); og.gain.exponentialRampToValueAtTime(v, t + att); og.gain.exponentialRampToValueAtTime(.0001, t + att + d);
+  f.connect(og).connect(out); fs.forEach(fr => ['sawtooth', 'triangle'].forEach(ty => { const o = osc(ty, fr * (1 + (Math.random() - .5) * .006), t, att + d + .1); o.connect(g(ty === 'sawtooth' ? .07 : .12)).connect(f); })); }
 const SFX = {
-  clank(p = 1, v = 1) { if (!ac) return; const t = ac.currentTime; const out = g(v * .5); out.connect(master);
-    [1, 2.76, 5.4, 8.93].forEach((m, i) => { const o = osc('sine', 170 * p * m * (1 + Math.random() * .02), t, 1.2); const gg = g(); envAt(gg, t, .002, .5 / (i + 1), .9 - i * .15); o.connect(gg).connect(out); });
-    const n = noise(t, .08); const nf = filt('highpass', 2500); const ng = g(); envAt(ng, t, .001, .6, .06); n.connect(nf).connect(ng).connect(out); },
+  // metal: dull, painted steel with a deep clang under it. p raises the pitch for small parts, v is the level
+  clank(p = 1, v = 1) { if (!ac) return; const t = ac.currentTime, out = aBus(v * .9, .25), lp = filt('lowpass', 700 + 500 * p, .5); lp.connect(out);
+    aThump(t, 70 * Math.sqrt(p), .45, .18, out); aBurst(t, .05, .3, 'lowpass', 500 + 300 * p, .7, out);
+    const f0 = 88 * p, dec = .9 / Math.sqrt(p); [1, 2.32, 4.25, 6.8].forEach((m, i) => aTone(t, f0 * m * (1 + (Math.random() - .5) * .01), .2 / (1 + i * .9), dec / (1 + i * .6), 'sine', lp, .002)); },
+  snap(v = 1) { if (!ac) return; const t = ac.currentTime;   // a latch springing open: a sharp steel snap, a short ring in its body, a low knock
+    aBurst(t, .006, .4 * v, 'highpass', 5000, .7); aRing(t, [1210, 2630, 4120], .09 * v, .16); aThump(t, 110, .2 * v, .05); },
+  screwOut() { if (!ac) return; const t = ac.currentTime;   // the last turns of the thread, quicker each time, then a soft clunk as it comes free
+    [0, .11, .17].forEach((dt, i) => SFX.tick(.1 + i * .05, t + dt)); aThump(t + .2, 150, .14, .07); },
+  screwHit(k = 1) { if (!ac) return; const t = ac.currentTime;   // a small steel screw landing on the boards
+    aBurst(t, .025, .18 * k, 'bandpass', 2400, 1.5); aTone(t, 880, .1 * k, .04, 'triangle'); aRing(t, [3020, 4630], .03 * k, .09); },
+  photoIn() { if (!ac) return; const t = ac.currentTime;   // a photo arriving in front of her: a low thump, a muted wistful chord that blooms and fades
+    aThump(t, 70, .25, .5); aPad(t, [146.83, 220, 329.63, 369.99], .16, .25, 2.2, 700, .6); },
+  paperUp() { if (!ac) return; const t = ac.currentTime, f = aBurst(t, .4, .1, 'bandpass', 2500, .9, master, .1); f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(3500, t + .4); },
+  paperAway() { if (!ac) return; aBurst(ac.currentTime, .3, .1, 'bandpass', 2000, .9, master, .05); },
+  paperIn() { if (!ac) return; SFX.tick(.14); aBurst(ac.currentTime, .05, .08, 'lowpass', 900, .6); },
+  done() { if (!ac) return; const t = ac.currentTime, o = aBus(1, .3);   // Results: a low pulse and two muted tones, a terminal confirming
+    aThump(t, 60, .3, .5); aTone(t + .05, 293.66, .1, .7, 'sine', o, .02); aTone(t + .3, 440, .08, 1.1, 'sine', o, .02); aTone(t + .3, 880, .015, .6, 'sine', o, .02); },
+  barTick(v = .1) { if (!ac) return; const t = ac.currentTime; aBurst(t, .012, v, 'bandpass', 3800, 2); aTone(t, 2400, v * .25, .006); },
+  ting(v = .1) { if (!ac) return; const t = ac.currentTime, o = aBus(1, .35); aTone(t, 2093, v, 1.3, 'sine', o, .002); aTone(t, 4186, v * .2, .5, 'sine', o, .002); aTone(t, 5650, v * .08, .25, 'sine', o, .002); },
+  boot() { if (!ac) return; const t = ac.currentTime, o = aBus(1, .3);   // power coming up: a relay, a low hum rising, a grid of data chirps
+    aBurst(t, .01, .35, 'bandpass', 1800, 1.2); aThump(t, 90, .2, .05);
+    const h = osc('sawtooth', 42, t + .05, 1.6); h.frequency.setValueAtTime(42, t + .05); h.frequency.exponentialRampToValueAtTime(96, t + 1.3);
+    const hf = filt('lowpass', 260, .7), hg = g(); hg.gain.setValueAtTime(.0001, t + .05); hg.gain.exponentialRampToValueAtTime(.09, t + .7); hg.gain.exponentialRampToValueAtTime(.0001, t + 1.6); h.connect(hf).connect(hg).connect(o);
+    aBurst(t + .55, .008, .22, 'bandpass', 2400, 1.5);
+    for (let i = 0; i < 14; i++) aTone(t + .7 + i * .045 + Math.random() * .015, 5200 + Math.floor(Math.random() * 6) * 900, .025, .02, 'sine', o, .001); },
+  chirp() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 5; i++) aTone(t + i * .038 + Math.random() * .01, 6000 + Math.floor(Math.random() * 5) * 1100, .02, .018, 'sine', master, .001); },
+  ready() { if (!ac) return; const t = ac.currentTime, o = aBus(1, .25); aTone(t, 880, .06, .12, 'sine', o, .003); aTone(t + .09, 1318.5, .05, .3, 'sine', o, .003); },
+  darkPad() { if (!ac) return; aPad(ac.currentTime, [110, 164.81, 196, 246.94, 261.63], .18, 2.5, 7, 600, .6); },
   thud(v = 1) { if (!ac) return; const t = ac.currentTime; const o = osc('sine', 80, t, .6); o.frequency.exponentialRampToValueAtTime(34, t + .4);
     const og = g(); envAt(og, t, .005, v, .5); o.connect(og).connect(master);
     const n = noise(t, .4); const f = filt('lowpass', 350); const ng = g(); envAt(ng, t, .003, v * .7, .3); n.connect(f).connect(ng).connect(master); },
@@ -197,7 +239,7 @@ const SFX = {
   whoosh(d = .7, v = .35, f0 = 300, f1 = 2400) { if (!ac) return; const t = ac.currentTime; const n = noise(t, d); const f = filt('bandpass', f0, 1.4);
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d * .5); f.frequency.exponentialRampToValueAtTime(f0, t + d);
     const og = g(); envAt(og, t, d * .45, v, d * .55); n.connect(f).connect(og).connect(master); },
-  tick(v = .3) { if (!ac) return; const t = ac.currentTime; const n = noise(t, .03); const f = filt('highpass', 3500); const og = g(); envAt(og, t, .001, v, .025); n.connect(f).connect(og).connect(master); },
+  tick(v = .3, at = 0) { if (!ac) return; const t = at || ac.currentTime; const n = noise(t, .03); const f = filt('highpass', 3500); const og = g(); envAt(og, t, .001, v, .025); n.connect(f).connect(og).connect(master); },
   crinkle(d = .5, v = .25) { if (!ac) return; const t0 = ac.currentTime; for (let i = 0; i < 14; i++) { const t = t0 + Math.random() * d; const n = noise(t, .04); const f = filt('bandpass', 2500 + Math.random() * 4000, 2); const og = g(); envAt(og, t, .001, v * Math.random(), .03); n.connect(f).connect(og).connect(master); } },
   chime(v = .28) { if (!ac) return; const t0 = ac.currentTime; [1318.5, 1975.5, 2637, 3951].forEach((f, i) => { const t = t0 + i * .07; const o = osc('sine', f, t, 1.8); const og = g(); envAt(og, t, .005, v / (1 + i * .4), 1.6); o.connect(og).connect(master); }); },
   boing(v = .3) { if (!ac) return; const t = ac.currentTime; const o = osc('sine', 180, t, .6); const vib = osc('sine', 14, t, .6); const vg = g(30); vib.connect(vg).connect(o.frequency);
@@ -221,8 +263,14 @@ function contVoice(kind) {
   if (!ac) return { set() {}, stop() {} };
   const t = ac.currentTime;
   const out = g(0); out.connect(master);
-  let src, f;
-  if (kind === 'peel') { src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true; f = filt('highpass', 2400, .6); const f2 = filt('peaking', 4200, 1.5); f2.gain.value = 8; src.connect(f).connect(f2).connect(out); src.start(t); }
+  let src, f, zl = null, zb = null;
+  if (kind === 'zip') {   // a zip: noise chopped into tooth clicks (a falling ramp per tooth) and a faint buzz at the same rate; both follow the pull's speed
+    src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true; f = filt('bandpass', 2800, .8); const am = g(.5);
+    zl = ac.createOscillator(); zl.type = 'sawtooth'; zl.frequency.value = 80; zl.connect(g(-.5)).connect(am.gain);
+    src.connect(f).connect(am).connect(out); src.start(t); zl.start(t);
+    zb = ac.createOscillator(); zb.type = 'square'; zb.frequency.value = 80; zb.connect(filt('bandpass', 1300, 4)).connect(g(.08)).connect(out); zb.start(t);
+  }
+  else if (kind === 'peel') { src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true; f = filt('highpass', 2400, .6); const f2 = filt('peaking', 4200, 1.5); f2.gain.value = 8; src.connect(f).connect(f2).connect(out); src.start(t); }
   else if (kind === 'silk') { src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true; f = filt('bandpass', 3400, .7); src.connect(f).connect(out); src.start(t); }
   else if (kind === 'rip') { src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true; f = filt('bandpass', 2200, .8); src.connect(f).connect(out); src.start(t); }
   else if (kind === 'scan') { src = ac.createOscillator(); src.type = 'sine'; src.frequency.value = 320; f = filt('lowpass', 3000, .7); src.connect(f).connect(out); src.start(t);
@@ -232,13 +280,14 @@ function contVoice(kind) {
     set(level, pitch = 0) {
       const now = ac.currentTime;
       out.gain.setTargetAtTime(level, now, .03);
-      if (kind === 'peel') f.frequency.setTargetAtTime(1800 + Math.random() * 1600 + pitch * 1200, now, .01);
+      if (kind === 'zip') { const r = 45 + pitch * 230; zl.frequency.setTargetAtTime(r, now, .02); zb.frequency.setTargetAtTime(r, now, .02); f.frequency.setTargetAtTime(2200 + pitch * 1600, now, .03); }
+      else if (kind === 'peel') f.frequency.setTargetAtTime(1800 + Math.random() * 1600 + pitch * 1200, now, .01);
       else if (kind === 'silk') f.frequency.setTargetAtTime(2600 + pitch * 2200, now, .04);
       else if (kind === 'rip') f.frequency.setTargetAtTime(1600 + Math.random() * 2200 + pitch * 1000, now, .02);
       else if (kind === 'scan') src.frequency.setTargetAtTime(320 + pitch * 760, now, .05);
       else { src.frequency.setTargetAtTime(90 + pitch * 260, now, .05); f.frequency.setTargetAtTime(500 + pitch * 1400, now, .05); }
     },
-    stop() { out.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => { try { src.stop(); } catch (e) {} }, 400); },
+    stop() { out.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => { for (const n of [src, zl, zb]) try { n && n.stop(); } catch (e) {} }, 400); },
   };
 }
 function ambient() {
@@ -1095,7 +1144,7 @@ async function makeCrate() {
     L.interactive = L.interactive.filter(p => p !== l.proxy); sheenOff(l.m);
     const th0 = l.th;
     await tween(150 + 90 * (1 - th0 / OPEN), k => poseL(l, lerp(th0, OPEN, k), 0), ease.out);   // over centre it throws itself the rest of the way
-    SFX.tick(.6); SFX.pop(.3, 1.7); haptic(22);
+    SFX.snap(); haptic(22);
     // the lever settles against its stop while the loop lifts off the keeper, swings past and settles
     await tween(620, (k, raw) => poseL(l, OPEN - .08 * Math.sin(raw * Math.PI * 3) * (1 - raw), ease.back(raw), Math.sin(raw * 11) * .07 * (1 - raw)), ease.lin);
     SFX.clank(2.2, .18);
@@ -1163,7 +1212,7 @@ async function makeCrate() {
   updaters.add(tick);
   function popScrew(s) {
     s.state = 'out'; s.sk.visible = true; L.interactive = L.interactive.filter(p => p !== s.proxy); sheenOff(s.m);
-    SFX.pop(.35, 1.4); haptic(18);
+    SFX.screwOut(); haptic(18);
     burst(fine, s.g.getWorldPosition(V()), 6, '#c49a62', .35, .25, .8, 2.5, .03);   // a pinch of wood dust from the hole
     // it tips over, drops off the crate, bounces once on the floor and fades
     const o = s.g; scene.attach(o);
@@ -1175,8 +1224,8 @@ async function makeCrate() {
         vel.y -= 9 * dt; o.position.addScaledVector(vel, dt); o.rotation.x += wx * dt; o.rotation.z += wz * dt;
         if (o.position.y < floor && vel.y < 0) {
           o.position.y = floor;
-          if (!bounced) { bounced = true; vel.y *= -.3; vel.x *= .45; vel.z *= .45; SFX.clank(3.4, .22); }
-          else { rest = 0; SFX.clank(3.8, .1); }
+          if (!bounced) { bounced = true; vel.y *= -.3; vel.x *= .45; vel.z *= .45; SFX.screwHit(1); }
+          else { rest = 0; SFX.screwHit(.4); }
         }
       } else { rest += dt; const k = clamp((rest - .25) / .45, 0, 1); mats.forEach(m => m.opacity = 1 - k); if (k >= 1) { updaters.delete(fn); scene.remove(o); } }
     };
@@ -2019,8 +2068,8 @@ async function makeSuitcase() {   // long to build: it hands the thread back bet
     // the tabs fold back along the zip before the sliders run
     pulls.forEach(P => P.trail = tabQ(V(0, .12, P.sy), V(0, 1, 0)));   // back along the zip, toward the lock, lying almost flat
     await tween(300, k => pulls.forEach(P => P.pivot.quaternion.slerpQuaternions(P.lift, P.trail, ease.out(k))));
-    const z = contVoice('rip');
-    await tween(1500, k => { z.set(.35, k); pulls.forEach(P => placePull(P, k)); if (Math.random() < .3) haptic(3); }, ease.inOut);
+    const z = contVoice('zip');
+    await tween(1500, (k, raw) => { const sp = Math.sin(raw * Math.PI); z.set(.3 * (.35 + .65 * sp), sp); pulls.forEach(P => placePull(P, k)); if (Math.random() < .3) haptic(3); }, ease.inOut);
     z.stop(); SFX.tick(.3); await wait(200);
     L.anchor.visible = true;
     SFX.whoosh(.8, .25, 300, 1600); SFX.creak(.8, .12, 200); tag.colliders[0].max.z = ZS;   // the tag drops into the opening
@@ -2569,7 +2618,7 @@ function makeGift() {
     untied = true; untieT = clockT; setHint(''); bowR.colliders = colliders; sheenOff(bowM); L.gesture = null;
     for (let s = 0; s < nB; s++) if (!grab || s !== grab.s) bowR.free(s);
     bowR.fric = .05;
-    SFX.pop(.5, .6); SFX.whoosh(.7, .3, 700, 3800); haptic(28); shake = .02;
+    SFX.whoosh(.6, .14, 300, 1200); haptic(28); shake = .02;
     const ks0 = knot.scale.clone(); tween(220, k => knot.scale.copy(ks0).multiplyScalar(1 - k), ease.in).then(() => knot.visible = false);
     bowR.kick(() => V((Math.random() - .5) * .01, .02, (Math.random() - .5) * .01));
     bands.forEach(b => { b.frozen = false; b.kick((x, y, z) => { const top = y > yT - .01; const r = Math.hypot(x, z) || 1; return top ? V(x / r * .03, .02, z / r * .03) : V(Math.sign(x) * .01 * (Math.abs(x) > .5), -.005, Math.sign(z) * .01 * (Math.abs(z) > .5)); }); });
@@ -2984,7 +3033,7 @@ function makeRecord() {
     resolveOpen();
   }
   async function discsOut() {
-    SFX.swell();
+    SFX.darkPad();
     const sm = L.shadow.material, so = sm.opacity; tween(700, k => sm.opacity = so * (1 - k));   // the discs settle below the sleeve's floor
     // layered 1, 2, 3 from back to front. The discs rest tilted, so what counts is the distance along their shared facing
     // direction n = (0, .48, .88): each later slot sits further along it, and as every disc arrives from in front of all the
@@ -3066,7 +3115,7 @@ async function photoTextures(n, small = false) {
     let fs = unit * .068, lines;
     for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < (H_ - top) * .8 || fs < 20) break; fs *= .9; }
     x2.save(); x2.translate(m, top + m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
-    if (n === CODE_PHOTO) { x2.save(); x2.font = HAND(leg * .46); x2.translate(leg * .03, leg * .44); x2.rotate(-.05); x2.fillText(LOCK_CODE, 0, 0); x2.restore(); }
+    if (n === CODE_PHOTO) { x2.save(); x2.font = HAND(leg * .58); x2.translate(leg * .02, leg * .52); x2.rotate(-.05); x2.fillText(LOCK_CODE, 0, 0); x2.restore(); }
   }
   const ft = tex(c), bt = tex(bc); [ft, bt].forEach(t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
   return { ft, bt, w, h };
@@ -3109,11 +3158,11 @@ async function dropPhoto(n, from) {
   const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
   const target = camera.position.clone().addScaledVector(fwd, 3.2).addScaledVector(up, .15);
   const hover = Math.min(viewHeightAt(3.2) * .42 / ph.userData.h, viewWidthAt(3.2) * .62 / ph.userData.w);
-  SFX.whoosh(.9, .3, 400, 2600); haptic(10);
+  SFX.whoosh(.9, .2, 150, 900); haptic(10);
   const p0 = ph.position.clone();
   await tween(1100, (k, raw) => { ph.position.lerpVectors(p0, target, k); ph.position.addScaledVector(up, Math.sin(raw * Math.PI) * .9);
     ph.scale.setScalar(lerp(.05, hover, k)); ph.rotation.y = n === CODE_PHOTO ? 0 : (1 - k) * Math.PI * 3; ph.rotation.z = Math.sin(raw * 9) * .2 * (1 - raw); }, ease.out);
-  SFX.chime(); setHint('');
+  SFX.photoIn(); setHint('');
   const saved = current.interactive; ph.children[0].userData.down = () => tapped();
   current.interactive = [ph.children[0]];
   gestureFn = () => ({ a: ph.position.clone() }); lastInteract = performance.now() - 600;
@@ -3264,7 +3313,7 @@ function inspect(obj, meta) {
     const p0 = obj.position.clone(), s0 = obj.scale.x, q0 = obj.quaternion.clone(), q1 = camera.quaternion.clone();
     document.getElementById('inspect-title').textContent = meta.title; document.getElementById('inspect-sub').textContent = meta.sub;
     document.body.classList.add('inspecting'); elInspect.classList.remove('hidden'); document.getElementById('hud').classList.add('hidden');
-    SFX.whoosh(.5, .2, 800, 3000);
+    SFX.paperUp();
     await tween(600, k => { obj.position.lerpVectors(p0, target, k); obj.scale.setScalar(lerp(s0, fit, k)); obj.quaternion.slerpQuaternions(q0, q1, k); darkMat.opacity = k * .86; }, ease.out);
     // spin: one full slow turn, easing out; the frame loop keeps SPIN_K of the speed each frame (93% after a drag), so a start of
     // 2pi x (1 - k) / k (it is cut before the first step) adds up to exactly one turn and it settles facing her. A touch catches it like any drag.
@@ -3274,13 +3323,13 @@ function inspect(obj, meta) {
       if (!insp) return; const me = insp; insp = null;
       elInspect.classList.add('hidden');   // the overlay goes first, then the HUD comes back (style.css times both)
       setTimeout(() => { if (!elInspect.classList.contains('hidden')) return; document.body.classList.remove('inspecting'); document.getElementById('hud').classList.remove('hidden'); }, 150);
-      SFX.whoosh(.6, .25, 2000, 400);
+      SFX.paperAway();
       const r = document.getElementById('album-btn').getBoundingClientRect();
       const ndc = V((r.left + r.width / 2) / innerWidth * 2 - 1, -((r.top + r.height / 2) / innerHeight * 2 - 1), .5);
       const dest = meta.noAlbum ? obj.position.clone() : ndc.unproject(camera).sub(camera.position).normalize().multiplyScalar(d).add(camera.position);
       const pp = obj.position.clone(), ss = obj.scale.x, qq = obj.quaternion.clone();
       await tween(550, k => { obj.position.lerpVectors(pp, dest, k); obj.scale.setScalar(lerp(ss, ss * .06, k)); obj.quaternion.slerpQuaternions(qq, camera.quaternion, k); darkMat.opacity = (1 - k) * .86; }, ease.in);
-      inspectScene.remove(obj); SFX.tick(.3);
+      inspectScene.remove(obj); SFX.paperIn();
       me.res();
     };
     if (AUTO) setTimeout(() => insp && insp.close(), 400);
@@ -3544,12 +3593,15 @@ function showResults() {
     else { d.className = 'rr ' + cls; d.innerHTML = `<span class="k">${k}</span><span class="v">${v}</span><span class="l">${like}<span>${l}</span></span>`; earn += l; }
     box.appendChild(d);
   }
-  fin.classList.remove('go', 'hidden'); fin.scrollTop = 0; document.body.classList.add('finale'); SFX.chime(.2);
+  fin.classList.remove('go', 'hidden'); fin.scrollTop = 0; document.body.classList.add('finale'); SFX.done();
   const count = (el, to, ms, pre = '') => { const t0 = performance.now(); const f = now => { const k = clamp((now - t0) / ms, 0, 1); el.textContent = pre + Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
   document.getElementById('f-earn').textContent = '+0'; document.getElementById('f-likes').textContent = '0';
   [...box.children].forEach((el, j) => setTimeout(() => { el.classList.add('on'); SFX.tick(.15); }, 400 + j * 160));
   const t1 = 400 + box.children.length * 160 + 150;
   setTimeout(() => fin.classList.add('go'), t1);
+  { const bz = (a, b, s) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3, N = 26;
+    for (let i = 1; i <= N; i++) { let s = 0; while (s < 1 && bz(.1, 1, s) < i / N) s += .002; setTimeout(() => SFX.barTick(.07 + .05 * i / N), t1 + bz(.3, .2, s) * 1400); }
+    setTimeout(() => SFX.ting(), t1 + 1420); }
   setTimeout(() => count(document.getElementById('f-earn'), earn, 1000, '+'), t1 + 300);
   setTimeout(() => count(document.getElementById('f-likes'), 1225, 1300), t1 + 700);
 }
@@ -3760,17 +3812,17 @@ function warm(L) {   // one small hidden draw from where she will see it: shadow
   if (p) p.add(L.root); else scene.remove(L.root);
 }
 function showTerminal() {
-  termOpen = true; SFX.confirm(.7); menuAudio(true);
+  termOpen = true; SFX.boot(); menuAudio(true);
   titleEl.classList.add('hidden'); termEl.classList.remove('hidden');
   stagger([...termEl.querySelectorAll('.tm-h, .tm-sub, .tm-row')], 70, 200);
   let target = 0, shown = 0; const t0 = performance.now();
   const NL = 'Checking the naughty list', lines = [...TERM_LINES.slice(0, 2), NL, ...TERM_LINES.slice(2).filter(l => l !== NL).sort(() => Math.random() - .5)], lineEl = document.getElementById('tm-line'); let li = 0;
   const nextLine = () => { if (termReady || termFailed || li >= lines.length - 1) return; lineEl.classList.add('out');
-    setTimeout(() => { lineEl.textContent = lines[++li]; lineEl.classList.remove('out'); setTimeout(nextLine, 950); }, 160); };
+    setTimeout(() => { lineEl.textContent = lines[++li]; lineEl.classList.remove('out'); SFX.chirp(); setTimeout(nextLine, 950); }, 160); };
   lineEl.textContent = lines[0]; setTimeout(nextLine, 1100);
   const tick = () => { shown = Math.min(target, (performance.now() - t0) / 4500 * 100, shown + 1.5);
     tmPct.textContent = Math.floor(shown); tmFill.style.transform = `scaleX(${shown / 100})`;
-    if (shown >= 100) { termReady = true; termEl.classList.add('ready'); SFX.tick(.15); return; } requestAnimationFrame(tick); };
+    if (shown >= 100) { termReady = true; termEl.classList.add('ready'); SFX.ready(); return; } requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   (async () => {
     while (!PRE.ready) { target = (PRE.shown || 0) * .25; await wait(100); }
@@ -3790,7 +3842,7 @@ function stagger(els, gap = 70, d0 = 0) {
 }
 const odKids = sel => [...odEl.querySelectorAll(sel)];
 function showOrders() {   // first the list with its one order; the summary and the map come when she picks it
-  ordersOpen = true; SFX.confirm(.8); menuAudio(true);
+  ordersOpen = true; uiSnd('sweep', .45); menuAudio(true);
   titleEl.classList.add('hidden'); ordersEl.classList.remove('hidden'); marquees(ordersEl);
   stagger(odKids(':scope > .od-h, :scope > .od-cols, :scope > .od-cat, :scope > #od-row, :scope > .od-lk'), 60, 220);
   if (DEBUG_STAGE === null) setTimeout(() => build(0).then(() => build(1)), 600);   // the list is still: build the first two parcels now, not while the map animates
@@ -3801,7 +3853,7 @@ odEl.querySelectorAll('.od-lk').forEach(r => r.addEventListener('click', () => {
 odRow.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') openOrder(); });
 async function openOrder() {
   if (!odEl.classList.contains('pick')) return;
-  SFX.confirm(.8); if (navigator.vibrate) navigator.vibrate(8);
+  uiSnd('select', .5); uiSnd('data', .3, .15); if (navigator.vibrate) navigator.vibrate(8);
   const cats = odEl.querySelectorAll('.od-cat');   // the order moves from Available to Selected
   cats[0].after(odRow); cats[0].querySelector('b span').textContent = 1; cats[1].querySelector('b span').textContent = 0;
   stagger(odKids(':scope > .od-tabs, .od-or, .od-card, .od-conn, .od-from, .od-dist, .od-haz, .od-to, .od-del, .od-cond, :scope > #od-go, :scope > .od-hud'), 55, 160);
@@ -3820,7 +3872,7 @@ function goRelease() {   // let go early: the line runs back
 }
 odGo.addEventListener('pointerdown', e => {
   if (!takeOrder || goBusy || goT0) return; e.preventDefault(); try { odGo.setPointerCapture(e.pointerId); } catch {}
-  SFX.tick(.15); odFill.style.transition = 'none'; goT0 = performance.now();
+  uiSnd('move', .3); odFill.style.transition = 'none'; goT0 = performance.now();
   const f = now => { const k = Math.min(1, (now - goT0) / GO_HOLD); odFill.style.transform = `scaleX(${k})`; if (k < 1) goRaf = requestAnimationFrame(f); else goDone(); };
   goRaf = requestAnimationFrame(f);
 });
@@ -3830,9 +3882,9 @@ function odTab(t) {   // Order Summary or Cargo Details; the map refits the room
   odEl.classList.toggle('det', t === 'cargo'); odEl.querySelectorAll('.od-tab').forEach(e => e.classList.toggle('on', e.dataset.tab === t));
   marquees(ordersEl); routeMap && routeMap.overview(mapWindow());
 }
-odEl.querySelectorAll('.od-tab[data-tab]').forEach(e => e.addEventListener('click', () => { if (goStep >= 1 && takeOrder && !e.classList.contains('on')) { SFX.tick(.2); odTab(e.dataset.tab); } }));
+odEl.querySelectorAll('.od-tab[data-tab]').forEach(e => e.addEventListener('click', () => { if (goStep >= 1 && takeOrder && !e.classList.contains('on')) { uiSnd('move', .4); odTab(e.dataset.tab); } }));
 async function goDone() {
-  goBusy = true; goT0 = 0; odGo.classList.add('press'); SFX.confirm(); if (navigator.vibrate) navigator.vibrate(12); ac && ac.resume && ac.resume();
+  goBusy = true; goT0 = 0; odGo.classList.add('press'); uiSnd(goStep === 0 ? 'select' : 'accept', .55); if (navigator.vibrate) navigator.vibrate(12); ac && ac.resume && ac.resume();
   if (goStep === 0) {   // the summary clears, a beat of nothing but the blurred backdrop, then the details draw in
     await wait(420); odEl.classList.add('swap'); await wait(380); goStep = 1; odTab('cargo'); armGo('Accept Order');
     const kids = odKids('.od-cargo > *, :scope > #od-go'); kids.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
