@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227w';
+import { createRouteMap, STOPS, km } from './map.js?v=1227x';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -3727,7 +3727,7 @@ function governor(ms) {
   const pr = renderer.getPixelRatio();
   if (med > 40 && pr > 1.25) { renderer.setPixelRatio(Math.max(1.25, pr - .25)); gov.wait = 60; }
 }
-let coverN = 0, shN = 0;
+let coverN = 0, shN = 0, albN = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   governor(now - lastT);
@@ -3761,7 +3761,8 @@ function frame(now) {
   const busy = tweens.size > 0 || pointers.size > 0; shN++;   // the record's discs only turn on their own axis at rest: their shadows hold
   renderer.shadowMap.needsUpdate = (spot.intensity > 0 || sun.intensity > .05) && (insp ? shN % 6 === 0 : busy || shN % 4 === 0);
   if (routeMap && routeMap.covers && routeMap.covers()) { if (sh) camera.position.sub(sh); return; }   // a flight: the map covers the whole screen
-  if (document.body.classList.contains('orders') && ++coverN > 8) { if (sh) camera.position.sub(sh); return; }   // under the order page's map: drawn a few times (shaders compile), then left alone
+  if (document.body.classList.contains('orders') && ++coverN > 8) { if (sh) camera.position.sub(sh); return; }
+  albN = elAlbum.classList.contains('hidden') ? 0 : albN + 1; if (albN > 40) { if (sh) camera.position.sub(sh); return; }   // the album covers the set (93%) once it has faded in: the last frame stays   // under the order page's map: drawn a few times (shaders compile), then left alone
   const tr = performance.now(); renderer.clear(); renderer.render(scene, camera); if (Q.has('perf')) { if (performance.now() - tr > 60) console.log('perf render', Math.round(performance.now() - tr), current && current.title); const np = renderer.info.programs.length; if (np !== frame.np) { console.log('perf programs', frame.np, '>', np, current && current.title, renderer.info.programs.slice(frame.np || 0).map(p => p.name).join(','));
       if (Q.has('perfkey')) renderer.info.programs.slice(frame.np || 0).forEach(p => { const o = renderer.info.programs.find(q => q !== p && q.name === p.name); if (o) { const a = o.cacheKey.split(','), b = p.cacheKey.split(','); console.log('perf key', p.name, b.map((x, i) => x !== a[i] ? i + ':' + a[i] + '>' + x : '').filter(Boolean).join(' ').slice(0, 400)); } }); frame.np = np; } }
   if (darkMat.opacity > .001 || inspectScene.children.length > 4) {   /* past its lights, target and dark plane: something is held */ renderer.clearDepth(); const ex = renderer.toneMappingExposure; renderer.toneMappingExposure = 1; renderer.render(inspectScene, camera); renderer.toneMappingExposure = ex; }   // photos and inspected things keep their own exposure, true to the print
