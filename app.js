@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227x';
+import { createRouteMap, STOPS, km } from './map.js?v=1227y';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -3292,9 +3292,40 @@ async function tapePhotos(L, stage) {
     for (let p = o; p && p !== f; p = p.parent) if (!p.visible || p === L.anchor) return; solids.push(o); });
   L.solids = solids; L.taped = [];
   const rc = new THREE.Raycaster(), ab = v => V(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
+  // only the triangles that can lie under a print: every ray of its grid then tests those few, not every triangle of the parcel.
+  // Exact: the same triangles with the same materials (so the same sides) and draw ranges as the meshes themselves
+  const crop = (P, U, V_, N, u0, u1, v0, v1, n0, n1) => {
+    const cs = []; for (const a of [u0, u1]) for (const b of [v0, v1]) for (const e of [n0, n1]) cs.push(P.clone().addScaledVector(U, a).addScaledVector(V_, b).addScaledVector(N, e));
+    const out = [], M = new THREE.Matrix4(), q = V();
+    for (const o of solids) {
+      const g = o.geometry, pos = g.attributes.position;
+      if (o.isInstancedMesh || o.isSkinnedMesh || o.morphTargetInfluences || !pos) { out.push(o); continue; }
+      M.copy(o.matrixWorld).invert().multiply(f.matrixWorld);
+      const bx = new THREE.Box3(); cs.forEach(c_ => bx.expandByPoint(q.copy(c_).applyMatrix4(M))); bx.expandByScalar(1e-4);
+      if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingBox.intersectsBox(bx)) continue;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const idx = g.index, count = idx ? idx.count : pos.count, dr = g.drawRange, arr = Array.isArray(o.material);
+      const groups = arr ? g.groups : [{ start: 0, count: Infinity, materialIndex: -1 }];
+      for (const gr of groups) {
+        const mat = arr ? o.material[gr.materialIndex] : o.material; if (!mat) continue;
+        const st = Math.max(gr.start, dr.start), en = Math.min(count, gr.start + gr.count, dr.start + dr.count), sel = [];
+        for (let i = st; i < en; i += 3) {   // as three walks them
+          const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c_ = idx ? idx.getX(i + 2) : i + 2;
+          const x0 = pos.getX(a), x1 = pos.getX(b), x2 = pos.getX(c_); if (Math.max(x0, x1, x2) < bx.min.x || Math.min(x0, x1, x2) > bx.max.x) continue;
+          const y0 = pos.getY(a), y1 = pos.getY(b), y2 = pos.getY(c_); if (Math.max(y0, y1, y2) < bx.min.y || Math.min(y0, y1, y2) > bx.max.y) continue;
+          const z0 = pos.getZ(a), z1 = pos.getZ(b), z2 = pos.getZ(c_); if (Math.max(z0, z1, z2) < bx.min.z || Math.min(z0, z1, z2) > bx.max.z) continue;
+          sel.push(a, b, c_);
+        }
+        if (!sel.length) continue;
+        const tg = new THREE.BufferGeometry(); tg.setAttribute('position', pos); tg.setIndex(sel); tg.boundingSphere = g.boundingSphere; tg.boundingBox = g.boundingBox;
+        const tm = new THREE.Mesh(tg, mat); tm.matrixWorld.copy(o.matrixWorld); tm.matrixAutoUpdate = false; tm.layers.mask = o.layers.mask; out.push(tm);
+      }
+    }
+    return out;
+  };
   for (const t of slots) {
     const h = await tapedHolder(t); Object.assign(t, h);
-    t.rot ??= (Math.random() - .5) * .08;
+    t.rot ??= ((t.n * 37 % 17) / 16 - .5) * .08;   // a slight turn of its own, the same every time
     { // its outline in cm, as it lies on the face (turned by rot), and for a print that slides out, the strip it slides over too
       h.g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(h.g), cr = Math.cos(t.rot), sr = Math.sin(t.rot);
       const turn = (x, y) => [x * cr - y * sr, x * sr + y * cr], box = pts => { const us = pts.map(q => q[0]), vs = pts.map(q => q[1]); return [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)]; };
@@ -3310,9 +3341,10 @@ async function tapePhotos(L, stage) {
       const p = c.clone().addScaledVector(u, du).addScaledVector(v, dv);
       let top = -Infinity, low = Infinity, miss = 0; const hs = [];
       const na = clamp(Math.ceil((u1 - u0) / cm / 1.2), 4, step), nb = clamp(Math.ceil((v1 - v0) / cm / 1.2), 4, step);   // about every 1.2 cm under it
+      const hn = ab(n).dot(size) / 2 + 2, near = crop(p, u, v, n, u0, u1, v0, v1, -hn - 1, hn + 1);
       for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) {
         const q = p.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, u0 + (u1 - u0) * a / na).addScaledVector(v, v0 + (v1 - v0) * b / nb);
-        rc.set(f.localToWorld(q), n.clone().negate().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(solids, false)[0];
+        rc.set(f.localToWorld(q), n.clone().negate().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(near, false)[0];
         if (!hq) { miss++; continue; } const hd = f.worldToLocal(hq.point.clone()).dot(n); hs.push(hd); top = Math.max(top, hd); low = Math.min(low, hd); }
       if (top > -Infinity) p.addScaledVector(n, top - p.dot(n)); else p.addScaledVector(n, ab(n).dot(size) / 2 + c.dot(n) - p.dot(n));
       return { p, n, u, v, rise: (top - low) / cm, miss, sup: hs.filter(x => top - x < cm * .35).length / Math.max(1, hs.length) };   // sup: share of it resting on something   // rise: how far, in cm, the lowest point under it is below where it sits
