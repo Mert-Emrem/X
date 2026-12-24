@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227t';
+import { createRouteMap, STOPS, km } from './map.js?v=1227u';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -74,7 +74,7 @@ const hemi = new THREE.HemisphereLight(0xdfe7ef, 0x4a4440, .35); scene.add(hemi)
 const sun = new THREE.DirectionalLight(0xfff6ee, 3.1); sun.position.set(5, 4.2, 4.5); scene.add(sun);
 const rim = new THREE.DirectionalLight(0x9fc4ff, 2.0); rim.position.set(-6, 3, -5); scene.add(rim);
 const under = new THREE.DirectionalLight(0xd6dde4, .25); under.position.set(1, -5, 4); scene.add(under);   // just enough for faces she tilts down
-const BG_DIM = .42;   // the backdrops sit well below the parcel
+const BG_DIM = .58;   // the backdrops sit well below the parcel
 // the key light casts hard shadows on the parcel itself, so screws, latches, dents and seams throw real ones
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .025;
 Object.assign(sun.shadow.camera, { near: .5, far: 24 });
@@ -3166,7 +3166,6 @@ async function makePhoto(n, o = {}) {
   const { ft, bt, w, h } = await photoTextures(n, o.small);
   const edge = std({ color: '#ece8de' });
   const frontM = new THREE.MeshPhysicalMaterial({ map: ft, roughness: .42, clearcoat: .35, clearcoatRoughness: .3, bumpMap: paperGrain(), bumpScale: .5 });   // lustre paper: a fine pebble, a soft sheen
-  Object.assign(frontM, { emissive: new THREE.Color(0xffffff), emissiveMap: ft, emissiveIntensity: o.small ? .2 : .35 });   // in the dark set its own colours carry it, not the set's lights (gone once she holds it)
   if (o.glint) addSheen(frontM, .35);
   const ear = n === CODE_PHOTO && !o.small, geo = new THREE.BoxGeometry(w, h, .003, ear ? 28 : 16, ear ? 28 : o.small ? 16 : 1, 1);
   bowPrint(geo, w); if (ear) dogEar(geo, w, h); else geo.computeVertexNormals();
@@ -3361,7 +3360,6 @@ const elInspect = document.getElementById('inspect');
 function inspect(obj, meta) {
   return new Promise(async res => {
     if (obj.parent) inspectScene.attach(obj); else inspectScene.add(obj);
-    const fm = obj.userData.frontM, e0 = fm ? fm.emissiveIntensity : 0;   // a print off a parcel loses its glow in her hands, so it shows its own colours
     const d = 1.9;
     const fit = Math.min(viewHeightAt(d) * .62 / obj.userData.h, viewWidthAt(d) * .82 / obj.userData.w)
     const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -3370,7 +3368,7 @@ function inspect(obj, meta) {
     document.getElementById('inspect-title').textContent = meta.title; document.getElementById('inspect-sub').textContent = meta.sub;
     document.body.classList.add('inspecting'); elInspect.classList.remove('hidden'); document.getElementById('hud').classList.add('hidden');
     SFX.paperUp();
-    await tween(600, k => { obj.position.lerpVectors(p0, target, k); obj.scale.setScalar(lerp(s0, fit, k)); obj.quaternion.slerpQuaternions(q0, q1, k); darkMat.opacity = k * .86; if (fm) fm.emissiveIntensity = e0 * (1 - k); }, ease.out);
+    await tween(600, k => { obj.position.lerpVectors(p0, target, k); obj.scale.setScalar(lerp(s0, fit, k)); obj.quaternion.slerpQuaternions(q0, q1, k); darkMat.opacity = k * .86; }, ease.out);
     // spin: one full slow turn, easing out; the frame loop keeps SPIN_K of the speed each frame (93% after a drag), so a start of
     // 2pi x (1 - k) / k (it is cut before the first step) adds up to exactly one turn and it settles facing her. A touch catches it like any drag.
     const SPIN_K = .978;
@@ -3617,12 +3615,11 @@ async function run(startAt = 0) {
     if (!next) break;
     await wait(300);
     for (const n of DROPS[i] || []) await dropPhoto(n, cur.anchor.getWorldPosition(V()));
-    if (i === makers.length - 2) { setHint(''); await wait(400); await showResults(); await wait(300); }   // the last parcel is open: the results, then what was in it
+    if (i === makers.length - 2) { setHint(''); await wait(400); await deliverReport(); await showResults(); await wait(300); }   // the last parcel is open: the delivery is reported first, then the results   // the last parcel is open: the results, then what was in it
     cur.active = false;
     // a new place: the opened parcel flies the leg first (the route tile opens over the screen and the place changes under it);
     // only then, at the new stop, is what was inside taken out
     if (routeMap && STOP_OF[i + 1] !== STOP_OF[i]) { setHint(''); await routeMap.fly(STOP_OF[i], () => { setBackdrop(i + 1, true); const st = STOPS[STOP_OF[i + 1]]; document.getElementById('order-title').textContent = st.t; document.getElementById('order-place').textContent = st.r; }).catch(e => console.warn('route', e)); await wait(300); }
-    if (STAGE_KEYS[i] === 'case') { setHint(''); await deliverReport(); }   // the steel case has landed in Milano: delivered and reported at the terminal
     await cur.anchorReveal(); if (next) showTaped(next);
     setBackdrop(i + 1); await dive(cur, next);
     cur = next;
