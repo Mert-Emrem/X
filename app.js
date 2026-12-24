@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227m';
+import { createRouteMap, STOPS, km } from './map.js?v=1227n';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -19,15 +19,16 @@ const BACKS = {
   1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: '',
   11: '', 12: '', 13: '', 14: '', 15: '', 16: '', 17: '', 18: '', 19: '',
 };
-// the photo that falls out of each parcel once it is open (the crate's also has the lock code on its back);
-// every other photo is taped to the outside of a parcel, from the crate in, and is lost if she opens the parcel without taking it
-const FALLS = { container: 1, crate: 2, suitcase: 3, cardboard: 4, gift: 5, mailer: 6 };
+// the photo that falls out of each parcel once it is open; every other photo is taped to the outside of a parcel, from the crate in,
+// and is lost if she opens the parcel without taking it
+const FALLS = { container: 2, crate: 3, suitcase: 16, cardboard: 8, gift: 15, mailer: 1 };
+const CODE_N = 2;   // the photo with the lock code on its back, under a folded corner (it must fall out before the suitcase)
 const PHOTO_N = 19, pad2 = i => String(i).padStart(2, '0');
 const PHOTOS = Array.from({ length: PHOTO_N }, (_, i) => ({ src: `img/photos/p${pad2(i + 1)}.jpg`, thumb: `img/photos/t/p${pad2(i + 1)}.jpg`, back: BACKS[i + 1] || '' }));
 const STAGE_KEYS = ['container', 'crate', 'case', 'suitcase', 'cardboard', 'gift', 'mailer'];
 // what falls out after each parcel opens (index = stage)
 const DROPS = STAGE_KEYS.map(k => FALLS[k] ? [FALLS[k] - 1] : []);
-const CODE_PHOTO = FALLS.crate - 1;
+const CODE_PHOTO = CODE_N - 1;
 // where the others go: per stage, in order; the photos not in FALLS fill these slots by number. face: the side of the parcel
 // (front, back, left, right, bottom), u and v: where on it, -1 to 1; long: the print's long edge in cm
 const TAPED = {
@@ -3560,6 +3561,7 @@ async function run(startAt = 0) {
     if (!next) break;
     await wait(300);
     for (const n of DROPS[i] || []) await dropPhoto(n, cur.anchor.getWorldPosition(V()));
+    if (i === makers.length - 2) { setHint(''); await wait(400); await deliverReport(); await showResults(); await wait(300); }   // the last parcel is open: the delivery is reported first, then what was in it
     cur.active = false;
     // a new place: the opened parcel flies the leg first (the route tile opens over the screen and the place changes under it);
     // only then, at the new stop, is what was inside taken out
@@ -3569,12 +3571,40 @@ async function run(startAt = 0) {
     cur = next;
   }
   current = cur; setHint('');
-  await wait(300);
-  showResults();
+  await wait(2600);
+  document.getElementById('end-btns').classList.remove('hidden'); setHint('Tap a disc');
+}
+// Deliver and Report, as the game's terminal does it: the order with its real figures, the cargo (unnamed), hold to deliver, then Are you sure
+let orderT0 = null;
+const dvEl = document.getElementById('deliver'), dvGo = document.getElementById('dv-go'), dvAsk = document.getElementById('dv-ask');
+function deliverReport() {
+  return new Promise(res => {
+    const s = Math.round((performance.now() - (orderT0 ?? 0)) / 1000), p = v => String(v).padStart(2, '0');
+    document.getElementById('dv-time').textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+    document.getElementById('dv-photos').textContent = `${collected.size}/${TOTAL}`;
+    const art = dvEl.querySelector('.dv-art'); if (!art.firstChild) art.appendChild(odEl.querySelector('.od-artf').cloneNode(true));
+    document.body.classList.add('report'); dvEl.classList.remove('hidden'); dvAsk.classList.add('hidden'); uiSnd('sweep', .45); menuAudio(true);
+    stagger([...dvEl.querySelectorAll('.dv > *')], 60, 200);
+    let t0 = 0, raf = 0; const fill = dvGo.querySelector('.od-fill');
+    const down = e => { if (t0 || !dvAsk.classList.contains('hidden')) return; e.preventDefault(); try { dvGo.setPointerCapture(e.pointerId); } catch (x) {} uiSnd('move', .3); fill.style.transition = 'none'; t0 = performance.now();
+      const f = now => { const k = Math.min(1, (now - t0) / GO_HOLD); fill.style.transform = `scaleX(${k})`; if (k < 1) raf = requestAnimationFrame(f); else held(); }; raf = requestAnimationFrame(f); };
+    const up = () => { if (!t0) return; cancelAnimationFrame(raf); t0 = 0; fill.style.transition = 'transform .2s'; fill.style.transform = 'scaleX(0)'; };
+    const held = () => { t0 = 0; dvGo.classList.add('press'); uiSnd('select', .55); if (navigator.vibrate) navigator.vibrate(12);
+      setTimeout(() => { dvGo.classList.remove('press'); fill.style.transition = 'none'; fill.style.transform = 'scaleX(0)'; dvAsk.classList.remove('hidden'); stagger([...dvAsk.querySelectorAll('.dv-q > *')], 50, 0); }, 450); };
+    const yes = () => { uiSnd('accept', .55); if (navigator.vibrate) navigator.vibrate(12); done(); };
+    const no = () => { uiSnd('move', .35); dvAsk.classList.add('hidden'); };
+    const done = () => { dvGo.removeEventListener('pointerdown', down); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => dvGo.removeEventListener(n, up));
+      document.getElementById('dv-yes').removeEventListener('click', yes); document.getElementById('dv-no').removeEventListener('click', no);
+      setTimeout(() => { dvEl.classList.add('hidden'); document.body.classList.remove('report'); menuAudio(false); res(); }, 300); };
+    dvGo.addEventListener('pointerdown', down); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => dvGo.addEventListener(n, up));
+    document.getElementById('dv-yes').addEventListener('click', yes); document.getElementById('dv-no').addEventListener('click', no);
+    if (AUTO) setTimeout(() => { held(); setTimeout(yes, 1200); }, 1800);
+  });
 }
 // results screen, laid out like the game's Results: rows with Likes boxes, overall rating, likes from the sender
+let resultsDone = () => {};
 function showResults() {
-  const fin = document.getElementById('finale');
+  const fin = document.getElementById('finale'), closed = new Promise(r => resultsDone = r);
   document.getElementById('f-text').textContent = CONFIG.finaleText;
   const n = makers.length, kg = WEIGHTS[0], ph = collected.size;   // the gross weight at the start
   const like = '<span class="like-i"></span>';
@@ -3604,8 +3634,10 @@ function showResults() {
     setTimeout(() => SFX.ting(), t1 + 1420); }
   setTimeout(() => count(document.getElementById('f-earn'), earn, 1000, '+'), t1 + 300);
   setTimeout(() => count(document.getElementById('f-likes'), 1225, 1300), t1 + 700);
+  if (AUTO) setTimeout(() => document.getElementById('finale-close').click(), t1 + 2000);
+  return closed;
 }
-document.getElementById('finale-close').addEventListener('click', () => { document.getElementById('finale').classList.add('hidden'); document.body.classList.remove('finale'); setHint('Tap a disc'); document.getElementById('end-btns').classList.remove('hidden'); });
+document.getElementById('finale-close').addEventListener('click', () => { document.getElementById('finale').classList.add('hidden'); document.body.classList.remove('finale'); resultsDone(); });
 document.getElementById('end-album').addEventListener('click', () => { SFX.tick(.2); openAlbum(); });
 
 // ---------------------------------------------------------------- loop
@@ -3889,7 +3921,7 @@ async function goDone() {
     await wait(420); odEl.classList.add('swap'); await wait(380); goStep = 1; odTab('cargo'); armGo('Accept Order');
     const kids = odKids('.od-cargo > *, :scope > #od-go'); kids.forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
     await wait(30); odEl.classList.remove('swap'); stagger(kids, 65, 120); goBusy = false; return; }
-  goStep = 2; const go = takeOrder; takeOrder = null;
+  goStep = 2; const go = takeOrder; takeOrder = null; orderT0 = performance.now();
   await wait(260); ordersEl.classList.add('hidden'); menuAudio(false);
   const m = await routeMapP; await wait(150);
   document.body.classList.remove('orders');

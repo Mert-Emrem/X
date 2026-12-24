@@ -13,7 +13,7 @@
 <link rel="preload" href="img/sender-bg.jpg" as="image">
 <link rel="preload" href="img/sender-face.png" as="image">
 <link rel="preload" href="img/loader.webp" as="image">
-<link rel="stylesheet" href="style.css?v=1227m">
+<link rel="stylesheet" href="style.css?v=1227n">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three.module.js",
@@ -183,6 +183,35 @@
   </div>
 </div>
 
+<!-- Deliver and Report, when the last parcel is open: the game's terminal screen, then its Are you sure -->
+<div id="deliver" class="hidden">
+  <div class="ticks"></div>
+  <div class="od dv">
+    <div class="h1 od-h">Deliver and Report</div>
+    <div class="od-cat ava"><svg viewBox="0 0 20 20" class="ic"><circle cx="10" cy="10" r="7.5"/><path d="M6.5 10.2l2.4 2.4 4.6-5"/></svg><span>Deliverable/Reportable Orders</span><b class="num">x<span>1</span></b></div>
+    <div class="od-row dv-row">
+      <span class="od-no"><svg viewBox="0 0 16 16" class="ic"><path d="M2.5 3.5h11L8 13z"/></svg><span class="num">001</span></span>
+      <span class="scroll"><span>[PREMIUM] Delivery: Fragile Components to Milano</span></span>
+    </div>
+    <div class="dv-st"><span>Time Elapsed</span><span class="num" id="dv-time">00:00:00</span></div>
+    <div class="dv-st"><span>Average Cargo Damage</span><span class="num">0%</span></div>
+    <div class="dv-st"><span>Photos Found</span><span class="num" id="dv-photos">0/19</span></div>
+    <div class="dv-st"><span>Deliverable</span><span class="num">3/3</span></div>
+    <div class="od-dh">CARGO STATUS</div>
+    <div class="dv-art"></div>
+    <div class="od-cn">Fragile Components</div>
+    <div class="dv-st"><span>Contents Damage</span><span class="num">0%</span></div>
+    <div class="dv-sp"></div>
+    <button id="dv-go" class="od-go"><i class="od-fill"></i><span>Deliver</span></button>
+  </div>
+  <div id="dv-ask" class="hidden"><div class="dv-q">
+    <p>You are about to deliver cargo for the following orders.</p>
+    <p class="dv-o">[PREMIUM] Delivery: Fragile Components to Milano</p>
+    <p>Are you sure you want to proceed?</p>
+    <div class="dv-yn"><button id="dv-yes" class="od-go">Yes</button><button id="dv-no" class="dv-no">No</button></div>
+  </div></div>
+</div>
+
 <!-- results -->
 <div id="finale" class="hidden">
   <div class="ticks"></div>
@@ -192,7 +221,7 @@
     <div class="res-order">
       <div class="kick"><span class="star"></span>Order for <span class="rcp">You</span> / Main</div>
       <div class="o-line"><span class="res-name">[Order No. 8] Christmas Delivery</span><span class="mono">#1/1</span></div>
-      <div class="res-cargo">Death Stranding 2: On the Beach. Songs from the Video Game, 3LP</div>
+      <div class="res-cargo">Fragile Components (3)</div>
     </div>
     <div class="res-cols"><span class="tag">DETAILS</span><span class="tag">LIKES</span></div>
     <div id="res-rows"></div>
@@ -217,6 +246,6 @@
   <!-- asset credits (not shown): Bauble: "Christmas tree toy" by nickender, CC BY 4.0. Cargo case by chiwei, CC BY 4.0. Panoramas: Poly Haven, CC0. Map: NASA Blue Marble, terrain tiles by Mapzen and AWS (SRTM, GMTED, ETOPO1). -->
 </div>
 
-<script type="module" src="app.js?v=1227m"></script>
+<script type="module" src="app.js?v=1227n"></script>
 </body>
 </html>

@@ -488,6 +488,22 @@ body.orders #hud > :not(#route), body.orders #hud::before, body.orders #hud::aft
 .note { font-family: 'Reenie Beanie', cursive; font-size: 30px; line-height: 1.05; margin-top: 14px; color: #fff; }
 .note:empty { display: none; }
 #finale-close { position: fixed; }
+/* ---------------------------------------------------------------- deliver and report */
+#deliver { position: fixed; inset: 0; z-index: 6; transition: opacity .3s; touch-action: none; background: radial-gradient(ellipse at 50% 40%, rgba(9,16,23,.8), rgba(6,11,16,.92) 75%); }
+body.report #hud > :not(#route) { opacity: 0; pointer-events: none; }
+.dv-row { grid-template-columns: 50px minmax(0, 1fr); }
+.dv-st { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 6px 6px; border-bottom: 1px solid rgba(233,239,243,.14); font-size: 15px; }
+.dv-st .num { font-size: 15px; }
+.dv-art .od-artf { width: 42%; }
+.dv-sp { flex: 1; min-height: 12px; }
+#dv-ask { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,8,12,.72); transition: opacity .2s; }
+.dv-q { width: min(88%, 380px); padding: 18px 16px 16px; background: rgba(10,18,26,.97); box-shadow: inset 0 0 0 1px var(--edge); font-size: 15px; line-height: 1.35; text-align: center; }
+.dv-q p { margin: 0 0 10px; }
+.dv-q .dv-o { color: var(--dim); font-size: 13.5px; }
+.dv-yn { display: flex; gap: 10px; margin-top: 14px; }
+.dv-yn .od-go { flex: 1; }
+.dv-no { flex: 1; background: none; border: 0; color: var(--ui); font: inherit; font-size: 17px; box-shadow: inset 0 0 0 1px rgba(233,239,243,.3); }
+.dv-no:active { background: rgba(233,239,243,.15); }
 #end-btns { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(112px + var(--sb)); display: flex; flex-direction: column; gap: 12px; transition: opacity .3s; }
 #end-btns .btn { min-width: 270px; padding: 16px 26px; font-size: 19px; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(12,24,34,.86); }
 body.inspecting #end-btns { opacity: 0; pointer-events: none; }
