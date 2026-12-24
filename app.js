@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227z';
+import { createRouteMap, STOPS, km } from './map.js?v=1228a';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -1138,7 +1138,7 @@ async function makeCrate() {
   const s = .68, yF = -H / 2 + t, ix = W / 2 - t;   // case units -> crate units (the anchor's scale); floor top; inner half width
   const HERO = V(1.4346, 1.0087, 2);   // makeCase's silver L in case units
   L.anchor.position.set(-ix + .005 + HERO.x * s / 2, yF + HERO.y * s / 2, 0); L.anchor.scale.setScalar(s); f.add(L.anchor);   // on the floor until the others are in
-  const packed = crateMates().then(C => {
+  const packed = L.ready = crateMates().then(C => {   // L.ready: build waits for them, so their shaders are compiled with the rest
     if (!C) return;
     const put = (name, x, y, z, ry = 0) => { const c = C[name], o = c.make(); o.scale.setScalar(s); o.rotation.y = ry; o.position.set(x, y + c.size.y * s / 2, z); f.add(o); return y + c.lid * s + .001; };   // the next one sits on the lid, over the pegs
     const col = Math.max(...Object.values(C).map(c => c.size.x)) * s / 2, xl = -ix + .005 + col, xr = ix - .005 - col;
@@ -3210,7 +3210,12 @@ function dogEar(geo, w, h) {
   }
   geo.computeVertexNormals();
 }
-function disposePhoto(g_) { g_.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); [].concat(o.material).forEach(mt => { if (mt.map) mt.map.dispose(); mt.dispose(); }); }); }
+// its geometry and pictures go; the materials are left undisposed, so the shaders they share with every other print stay built (one more print would rebuild them)
+function disposePhoto(g_) { g_.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); [].concat(o.material).forEach(mt => { if (mt.map) mt.map.dispose(); }); }); }
+async function warmPhotos() {   // the shaders of a print as it falls, as she holds it, and of the dark behind it: built in the terminal, not on her first photo
+  for (const o of [{ glint: true }, {}]) { const ph = await makePhoto(0, o); renderer.compile(ph, camera, scene); renderer.compile(ph, camera, inspectScene); disposePhoto(ph); }
+  renderer.compile(inspectScene, camera);
+}
 const collected = new Set();
 const TOTAL = PHOTOS.length;
 let dropsShown = 0;
@@ -3626,8 +3631,8 @@ function opaqueAlpha(m) {
 }
 function build(i) {
   let tm = 0; const PT = [];
-  return builtP[i] ||= Promise.resolve().then(() => { tm = performance.now(); return makers[i](); }).then(L => tapePhotos(L, i).then(() => L)).then(L => {
-    PT.push(['make', performance.now() - tm]); return nextFrame().then(() => L); }).then(L => { let tq = performance.now(); const lap = n => { const t = performance.now(); PT.push([n, t - tq]); tq = t; };
+  return builtP[i] ||= Promise.resolve().then(() => { tm = performance.now(); return makers[i](); }).then(L => Promise.resolve(L.ready).then(() => tapePhotos(L, i)).then(() => L)).then(L => {
+    PT.push(['make', performance.now() - tm]); return nextFrame().then(() => L); }).then(async L => { let tq = performance.now(); const lap = n => { const t = performance.now(); PT.push([n, t - tq]); tq = t; };
     if (!L.root.parent) parking.add(L.root);
     L.root.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { opaqueAlpha(m);
       if (m.side === THREE.DoubleSide && (!m.depthWrite || o.geometry.type === 'PlaneGeometry')) m.forceSinglePass = true; }); });   // see-through and two-sided: one draw (three draws back then front, and rebuilds the material twice a frame); same look for a flat sheet or one that writes no depth
@@ -3645,13 +3650,17 @@ function build(i) {
     hid.forEach(o => o.visible = false);
     const seen = new Set(); L.root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'alphaMap', 'emissiveMap', 'aoMap'])
       if (m[k] && !seen.has(m[k]) && m[k].image) { seen.add(m[k]); renderer.initTexture(m[k]); } });
-    lap('tex'); if (Q.has('perf')) console.log('perf split', i, PT.map(([n, t]) => n + ' ' + Math.round(t)).join(', '));
+    lap('tex');
+    // the driver links the shaders on its own threads where it can: wait here for them, not in the first draw, which would block the page
+    for (let w = 0; w < 400 && !renderer.info.programs.every(pg => pg.isReady()); w++) await wait(10); lap('link');
+    if (Q.has('perf')) console.log('perf split', i, PT.map(([n, t]) => n + ' ' + Math.round(t)).join(', '));
     return L; });
 }
 async function run(startAt = 0) {
   started = true;
   document.getElementById('hud').classList.remove('hidden');
   await PRE.fetched; routeMap = await routeMapP; if (routeMap && !orderTaken) routeMap.show(STOP_OF[startAt]);
+  if (!termReady) warmPhotos().catch(e => console.warn('warm photos', e));   // straight in, past the terminal
   let cur = await build(startAt); scene.add(cur.root); waiting = cur; placeCamera(cur); setBackdrop(startAt, true); coverN = 0;
   for (let i = startAt; i < makers.length; i++) {
     const tb = performance.now(); const next = makers[i + 1] ? await build(i + 1) : null; if (Q.has('perf')) console.log('perf build', i + 1, Math.round(performance.now() - tb));
@@ -3991,7 +4000,8 @@ function showTerminal() {
   (async () => {
     while (!PRE.ready) { target = (PRE.shown || 0) * .25; await wait(100); }
     await PRE.fetched; target = 25;
-    for (let i = 0; i < makers.length; i++) { const L = await build(i); await nextFrame(); try { const tw = performance.now(), np = renderer.info.programs.length; warm(L); if (Q.has('perf')) console.log('perf warm', i, Math.round(performance.now() - tw), 'programs', np, '>', renderer.info.programs.length); } catch (e) { console.warn('warm', e); } target = 25 + 70 * (i + 1) / makers.length; await nextFrame(); }
+    for (let i = 0; i < makers.length; i++) { const L = await build(i); await nextFrame(); try { const tw = performance.now(), np = renderer.info.programs.length; warm(L); if (Q.has('perf')) console.log('perf warm', i, Math.round(performance.now() - tw), 'programs', np, '>', renderer.info.programs.length, renderer.info.programs.slice(np).map(pg => pg.name).join(' ')); } catch (e) { console.warn('warm', e); } target = 25 + 70 * (i + 1) / makers.length; await nextFrame(); }
+    try { await warmPhotos(); } catch (e) { console.warn('warm photos', e); }
     await routeMapP; target = 100;
   })().catch(e => { console.warn('terminal', e); target = 100; });
 }
