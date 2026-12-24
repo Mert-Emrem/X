@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227o';
+import { createRouteMap, STOPS, km } from './map.js?v=1227p';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -36,8 +36,8 @@ const TAPED = {
   2: [{ style: 'window', face: 'right', u: 0, v: 0, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'bottom', u: 0, v: 0, long: 22 }],
   3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: .5, v: .1, long: 20 }],
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
-  5: [{ style: 'envelope', face: 'right', u: -.1, v: -.25, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
-  6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 11, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 11, rot: -.05 }],
+  5: [{ style: 'envelope', face: 'right', u: .5, v: -.5, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
+  6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 7.5, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 7.5, rot: -.05 }],
 };
 { const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
 // the order she can come across them, parcel by parcel (taped ones first, then the one that falls out): photos are numbered by it
@@ -202,12 +202,21 @@ const SFX = {
     const f0 = 88 * p, dec = .9 / Math.sqrt(p); [1, 2.32, 4.25, 6.8].forEach((m, i) => aTone(t, f0 * m * (1 + (Math.random() - .5) * .01), .2 / (1 + i * .9), dec / (1 + i * .6), 'sine', lp, .002)); },
   snap(v = 1) { if (!ac) return; const t = ac.currentTime;   // a latch springing open: a sharp steel snap, a short ring in its body, a low knock
     aBurst(t, .006, .4 * v, 'highpass', 5000, .7); aRing(t, [1210, 2630, 4120], .09 * v, .16); aThump(t, 110, .2 * v, .05); },
-  screwOut() { if (!ac) return; const t = ac.currentTime;   // the last turns of the thread, quicker each time, then a soft clunk as it comes free
-    [0, .11, .17].forEach((dt, i) => SFX.tick(.1 + i * .05, t + dt)); aThump(t + .2, 150, .14, .07); },
+  screwOut() { if (!ac) return; const t = ac.currentTime;   // a dry metal click as the thread lets go
+    aBurst(t, .008, .3, 'bandpass', 5200, 1.2); aRing(t, [3150, 4870], .05, .12); },
   screwHit(k = 1) { if (!ac) return; const t = ac.currentTime;   // a small steel screw landing on the boards
     aBurst(t, .025, .18 * k, 'bandpass', 2400, 1.5); aTone(t, 880, .1 * k, .04, 'triangle'); aRing(t, [3020, 4630], .03 * k, .09); },
-  photoIn() { if (!ac) return; const t = ac.currentTime;   // a photo arriving in front of her: a low thump, a muted wistful chord that blooms and fades
-    aThump(t, 70, .25, .5); aPad(t, [146.83, 220, 329.63, 369.99], .16, .25, 2.2, 700, .6); },
+  flutter(d = 1.05, v = .2) { if (!ac) return; const t = ac.currentTime;   // a print flapping through the air: noise chopped by a slowing flap
+    const n = noise(t, d), bp = filt('bandpass', 1800, .9), am = g(0), og = g(); n.connect(bp).connect(am).connect(og).connect(master);
+    const lfo = osc('square', 14, t, d); lfo.frequency.setValueAtTime(14, t); lfo.frequency.exponentialRampToValueAtTime(5, t + d); lfo.connect(g(.5)).connect(am.gain); am.gain.setValueAtTime(.5, t);
+    og.gain.setValueAtTime(.0001, t); og.gain.exponentialRampToValueAtTime(v, t + d * .3); og.gain.exponentialRampToValueAtTime(.0001, t + d); },
+  photoIn() { if (!ac) return; const t = ac.currentTime;   // the print settles in front of her
+    aBurst(t, .12, .1, 'lowpass', 1400, .6); SFX.tick(.08, t + .04); },
+  satin() { if (!ac) return; const t = ac.currentTime;   // the bow lets go: satin slides off with a soft hiss and drops
+    const f = aBurst(t, .5, .16, 'bandpass', 3200, 1.2, master, .06); f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(1100, t + .5);
+    aBurst(t + .45, .1, .12, 'lowpass', 420, .7); setTimeout(() => SFX.crinkle(.6, .06), 300); },
+  rasp() { if (!ac) return; const t = ac.currentTime;   // the ribbon held tight: a short rasp of fabric on fabric
+    for (let i = 0; i < 5; i++) aBurst(t + i * .025 + Math.random() * .01, .03, .06 + Math.random() * .04, 'bandpass', 2600 + Math.random() * 900, 4); },
   paperUp() { if (!ac) return; const t = ac.currentTime, f = aBurst(t, .4, .1, 'bandpass', 2500, .9, master, .1); f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(3500, t + .4); },
   paperAway() { if (!ac) return; aBurst(ac.currentTime, .3, .1, 'bandpass', 2000, .9, master, .05); },
   paperIn() { if (!ac) return; SFX.tick(.14); aBurst(ac.currentTime, .05, .08, 'lowpass', 900, .6); },
@@ -293,21 +302,21 @@ function contVoice(kind) {
     stop() { out.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => { for (const n of [src, zl, zb]) try { n && n.stop(); } catch (e) {} }, 400); },
   };
 }
+const AMB = .14;
 function ambient() {
-  const t = ac.currentTime; const out = g(0); ambOut = out; out.gain.linearRampToValueAtTime(.05, t + 4); out.connect(master);
-  const lp = filt('lowpass', 240, .7); lp.connect(out);
-  [55, 82.41, 110.3].forEach(f => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); });
-  const lfo = ac.createOscillator(); lfo.frequency.value = .07; const lg = g(90); lfo.connect(lg).connect(lp.frequency); lfo.start();
-  const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const nf = filt('bandpass', 420, .6); const ng = g(.25);
-  const lfo2 = ac.createOscillator(); lfo2.frequency.value = .11; const lg2 = g(200); lfo2.connect(lg2).connect(nf.frequency); lfo2.start();
-  n.connect(nf).connect(ng).connect(out); n.start();
+  // almost silence: the low air of a big empty room, slowly rising and falling, and a little air higher up
+  const t = ac.currentTime; const out = g(0); ambOut = out; out.gain.linearRampToValueAtTime(AMB, t + 4); out.connect(master);
+  const loop = () => { const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; n.start(t, Math.random() * 1.5); return n; };
+  const ng = g(1); loop().connect(filt('lowpass', 170, .5)).connect(ng).connect(out);
+  const lfo = ac.createOscillator(); lfo.frequency.value = .04; lfo.connect(g(.2)).connect(ng.gain); lfo.start();
+  loop().connect(filt('bandpass', 900, .5)).connect(g(.035)).connect(out);
 }
 
 // the order terminal, as in the game: the world's sound drops almost to nothing and a quiet steady hum (two soft tones) takes over;
 // when it closes the hum fades and the world comes back
 function menuAudio(on) {
   if (!ac) return; const t = ac.currentTime;
-  if (ambOut) { const gn = ambOut.gain; gn.cancelScheduledValues(t); gn.setValueAtTime(gn.value, t); gn.setTargetAtTime(on ? .003 : .05, t, on ? .08 : .5); }
+  if (ambOut) { const gn = ambOut.gain; gn.cancelScheduledValues(t); gn.setValueAtTime(gn.value, t); gn.setTargetAtTime(on ? .008 : AMB, t, on ? .08 : .5); }
   if (on && !hum) {
     const out = g(0), lp = filt('lowpass', 1500, .5); lp.connect(out).connect(master);
     const os = [[349, .02], [349.6, .012], [659, .009], [174.5, .01]].map(([f, v]) => { const o = ac.createOscillator(); o.frequency.value = f; o.connect(g(v)).connect(lp); o.start(); return o; });
@@ -2590,7 +2599,7 @@ function makeGift() {
     if (!untied && s >= a) { // poked a loop or the other tail: it wobbles
       const lp = f.worldToLocal(hit.point.clone());
       bowR.kick((x, y, z) => { const d = Math.hypot(x - lp.x, y - lp.y, z - lp.z); return V(0, d < .3 ? .01 * (1 - d / .3) : 0, 0); });
-      SFX.squeak(.12); haptic(8); return;
+      SFX.rasp(); haptic(8); return;
     }
     everGrabbed = true; grab = { s, W: bowR.widthDir(s) };
     plane.setFromNormalAndCoplanarPoint(V(0, 0, -1).applyQuaternion(camera.quaternion), hit.point);
@@ -2621,7 +2630,7 @@ function makeGift() {
     untied = true; untieT = clockT; setHint(''); bowR.colliders = colliders; sheenOff(bowM); L.gesture = null;
     for (let s = 0; s < nB; s++) if (!grab || s !== grab.s) bowR.free(s);
     bowR.fric = .05;
-    SFX.whoosh(.6, .14, 300, 1200); haptic(28); shake = .02;
+    SFX.satin(); haptic(28); shake = .02;
     const ks0 = knot.scale.clone(); tween(220, k => knot.scale.copy(ks0).multiplyScalar(1 - k), ease.in).then(() => knot.visible = false);
     bowR.kick(() => V((Math.random() - .5) * .01, .02, (Math.random() - .5) * .01));
     bands.forEach(b => { b.frozen = false; b.kick((x, y, z) => { const top = y > yT - .01; const r = Math.hypot(x, z) || 1; return top ? V(x / r * .03, .02, z / r * .03) : V(Math.sign(x) * .01 * (Math.abs(x) > .5), -.005, Math.sign(z) * .01 * (Math.abs(z) > .5)); }); });
@@ -2724,7 +2733,7 @@ function makeGift() {
       const over = bowR.centre(grab.s, tmp).distanceTo(hand) - .06;
       if (over > 0) feedAcc += dt * Math.min(over * 158, 32);   // keeps its fraction: the loop shrinks smoothly between sections
       let n = 0; while (feedAcc >= 1 && b0 - a > 1) { feedAcc -= 1; feedOne(); n++; }
-      silk && silk.set(over > 0 ? clamp(over * 2.5, .05, .3) : 0, n);
+      silk && silk.set(over > 0 ? clamp(over * 1.25, .025, .15) : 0, n);
     }
     bowR.follow = untied ? .22 : .09;   // while the knot holds, the tail drags behind the finger
     if (!untied && (a > a0 || feedAcc > 0)) { const fK = retargetLoop();
@@ -3161,7 +3170,7 @@ async function dropPhoto(n, from) {
   const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
   const target = camera.position.clone().addScaledVector(fwd, 3.2).addScaledVector(up, .15);
   const hover = Math.min(viewHeightAt(3.2) * .42 / ph.userData.h, viewWidthAt(3.2) * .62 / ph.userData.w);
-  SFX.whoosh(.9, .2, 150, 900); haptic(10);
+  SFX.flutter(1.05, .2); haptic(10);
   const p0 = ph.position.clone();
   await tween(1100, (k, raw) => { ph.position.lerpVectors(p0, target, k); ph.position.addScaledVector(up, Math.sin(raw * Math.PI) * .9);
     ph.scale.setScalar(lerp(.05, hover, k)); ph.rotation.y = n === CODE_PHOTO ? 0 : (1 - k) * Math.PI * 3; ph.rotation.z = Math.sin(raw * 9) * .2 * (1 - raw); }, ease.out);
@@ -3212,7 +3221,7 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
         x.fillStyle = '#f2f0ea'; x.fillRect(0, 0, w, band * k); x.fillStyle = '#b8231c'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, t.print, w / 2, band * k * .55, band * k * .62, w * .9, 700); }
     }), { roughness: t.style === 'window' ? .35 : .1 }), 0, 0, .3));
   } else if (t.style === 'sleeve' || t.style === 'envelope') {
-    const env = t.style === 'envelope', W = pw + (env ? 1.6 : .8), H = phh * (env ? .62 : .7), y0 = -phh / 2 - (env ? .5 : .3);
+    const env = t.style === 'envelope', W = pw + (env ? 1.6 : .8), H = phh * (env ? .86 : .7), y0 = -phh / 2 - (env ? .5 : .3);
     out.slide = phh + .8; out.W = W; out.H = phh + .6; out.edge = y0 + H;
     const col = env ? '#e6dac0' : null;
     if (env) { const fl = W * .42; g.add(plane(W, H + fl, std({ map: filmTex(W, H + fl, (x, w, h, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, fl * k); x.lineTo(w / 2, 0); x.lineTo(w, fl * k); x.lineTo(w, h); x.lineTo(0, h); x.fill(); speckle(x, w, h, 600, '#7a6a50', .12, 2); }), transparent: true, alphaTest: .5, roughness: .8 }), 0, y0 + (H + fl) / 2, .02)); }
@@ -3223,8 +3232,8 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
     0, y0 + H / 2, .3));
   } else {
     ph.position.z = .1;
-    const k = t.tape, wid = k === 'gaffer' ? 3.6 : k === 'washi' ? 1.6 : 2.2;
-    const spots = k === 'washi' ? [[-1, 1, -.785], [1, 1, .785], [-1, -1, .785], [1, -1, -.785]].map(([sx, sy, r]) => [sx * pw / 2 * .92, sy * phh / 2 * .92, r, 5.5])
+    const k = t.tape, tk = Math.min(1, pw / 12), wid = (k === 'gaffer' ? 3.6 : k === 'washi' ? 1.6 : 2.2) * tk;   // tape in step with the print: a small one gets narrow, short bits
+    const spots = k === 'washi' ? [[-1, 1, -.785], [1, 1, .785], [-1, -1, .785], [1, -1, -.785]].map(([sx, sy, r]) => [sx * pw / 2 * .92, sy * phh / 2 * .92, r, 5.5 * tk])
       : [[0, phh / 2, 0, pw * .62], [0, -phh / 2, 0, pw * .62]];
     for (const [x0, y0, r, len] of spots) { const m = tapeStrip(k, len, wid); m.position.set(x0, y0, .2); m.rotation.z = r + (Math.random() - .5) * .06; m.userData.z0 = .2; m.userData.r0 = m.rotation.z; m.userData.o0 = m.material.opacity; g.add(m); out.strips.push(m); }
     out.W = pw + 1; out.H = phh + wid;
@@ -3256,7 +3265,7 @@ async function tapePhotos(L, stage) {
         if (hq) { const hd = f.worldToLocal(hq.point.clone()).dot(n); top = Math.max(top, hd); if (!a && !b) mid = hd; } }
       if (top > -Infinity) p.addScaledVector(n, Math.min(top, (mid ?? top) + cm * 1.4) - p.dot(n)); }   // over small ribs, not up onto a frame beam
     h.g.scale.setScalar(cm); h.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n)); h.g.rotateZ(t.rot || (Math.random() - .5) * .08);
-    h.g.position.copy(p).addScaledVector(n, cm * .05); f.add(h.g);
+    h.g.position.copy(p).addScaledVector(n, cm * .05); f.add(h.g); h.g.visible = false; (L.tapedAll ||= []).push(t);   // shown once it is out of the parcel round it, or it pokes through that one's floor
     const hit_ = plane(h.W + 1, h.H + 1, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0, .5);
     hit_.userData.proxy = true; hit_.userData.taped = t; h.g.add(hit_); t.hit = hit_;
     L.taped.push(t);
@@ -3458,6 +3467,7 @@ function setOrder(i, L) {
 }
 
 // ---------------------------------------------------------------- the dive: the opened layer whooshes away, the camera follows the contents
+const showTaped = L => (L.tapedAll || []).forEach(t => { if (t.g.parent) t.g.visible = true; });
 function setOpacity(L, o) {
   L.root.traverse(m => {
     if (!m.isMesh) return;
@@ -3552,7 +3562,7 @@ async function run(startAt = 0) {
     const tb = performance.now(); const next = makers[i + 1] ? await build(i + 1) : null; if (Q.has('perf')) console.log('perf build', i + 1, Math.round(performance.now() - tb));
     if (next) { cur.anchor.add(next.root); cur.anchor.visible = false; }
     if (orderTaken && i === startAt) { (async () => { for (let k = i + 2; k < makers.length; k++) { await wait(150); await build(k); } })(); await orderTaken; }   // built and drawn once behind the order page's map, while she reads; the map folds into its tile when she takes it
-    current = cur; waiting = null; cur.active = true; setOrder(i, cur); sheenStep.value = sheenT.value;
+    showTaped(cur); current = cur; waiting = null; cur.active = true; setOrder(i, cur); sheenStep.value = sheenT.value;
     cur.onEnter && cur.onEnter();
     const sm = cur.shadow.material; tween(800, k => sm.opacity = k);
     await wait(400); setHint(cur.hint);
@@ -3569,7 +3579,7 @@ async function run(startAt = 0) {
     // a new place: the opened parcel flies the leg first (the route tile opens over the screen and the place changes under it);
     // only then, at the new stop, is what was inside taken out
     if (routeMap && STOP_OF[i + 1] !== STOP_OF[i]) { setHint(''); await routeMap.fly(STOP_OF[i], () => { setBackdrop(i + 1, true); const st = STOPS[STOP_OF[i + 1]]; document.getElementById('order-title').textContent = st.t; document.getElementById('order-place').textContent = st.r; }).catch(e => console.warn('route', e)); await wait(300); }
-    await cur.anchorReveal();
+    await cur.anchorReveal(); if (next) showTaped(next);
     setBackdrop(i + 1); await dive(cur, next);
     cur = next;
   }
