@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1227k';
+import { createRouteMap, STOPS, km } from './map.js?v=1227l';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -35,7 +35,7 @@ const TAPED = {
   2: [{ style: 'window', face: 'right', u: 0, v: 0, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'bottom', u: 0, v: 0, long: 22 }],
   3: [{ style: 'window', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
-  5: [{ style: 'envelope', face: 'right', u: 0, v: 0, long: 14 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
+  5: [{ style: 'envelope', face: 'right', u: -.1, v: -.25, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
   6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 11, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 11, rot: -.05 }],
 };
 { const free = PHOTOS.map((_, i) => i).filter(i => !Object.values(FALLS).includes(i + 1)); for (const st of Object.keys(TAPED)) for (const t of TAPED[st]) t.n = free.shift(); }
@@ -96,7 +96,7 @@ function sharedLamp(lamp, colour, dist, L, at) {
   updaters.add(fn); return lamp;
 }
 inspectScene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.8));
-const iLight = new THREE.DirectionalLight(0xffffff, 1.8); iLight.position.set(2, 3, 4); inspectScene.add(iLight);
+const iLight = new THREE.DirectionalLight(0xffffff, 1.8); iLight.position.set(2, 3, 4); inspectScene.add(iLight, iLight.target);
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -2930,7 +2930,7 @@ function makeRecord() {
   window.__recCover = coverM;
   const lPanel = box(S, S, T, [edgeM, edgeM, edgeM, edgeM, coverM, art('img/inside-left.jpg')]); lPanel.position.set(S / 2, 0, T / 2); lPivot.add(lPanel);
   sleeve.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; } });
-  const AJAR = 12 * Math.PI / 180; lPivot.rotation.y = -AJAR;   // the cover stands open a crack, so it reads as a flap
+  const AJAR = 12 * Math.PI / 180;   // the cover stands open a crack, so it reads as a flap: shut while it is in the mailer, opened a crack once it is out (onEnter)
   const discs = DISCS.map((d, i) => {
     const mesh = makeDisc(i);
     const holder = new THREE.Group(); holder.add(mesh); holder.position.set(0, 0, -T - .02 - i * .02); holder.rotation.x = Math.PI / 2; holder.visible = false;
@@ -3022,6 +3022,7 @@ function makeRecord() {
   // hard light and a black room for the last scene
   L.onEnter = () => {
     coverM.userData.sheen.value = .3;   // the glint starts its delay now, not while the mailer was still being torn
+    if (state.phase === 0 && !drag) { const a0 = lPivot.rotation.y; tween(600, k => { if (!drag) lPivot.rotation.y = lerp(a0, -AJAR, k); }, ease.out); }
     document.body.classList.add('dark');
     // the record keeps the soft-edged shadows it had before the rest of the trip went to hard light
     renderer.shadowMap.type = THREE.PCFSoftShadowMap; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
@@ -3061,10 +3062,11 @@ async function photoTextures(n, small = false) {
     for (let r = -12; r < 50; r++) for (let q = -6; q < 14; q++) x2.fillText('PHOTO PAPER', q * 230 + (r % 2) * 115, r * 56); x2.restore();
     const m = Math.min(W_, H_) * .09, unit = Math.sqrt(W_ * H_);
     x2.fillStyle = '#1f2a55'; x2.textBaseline = 'alphabetic';
+    const leg = n === CODE_PHOTO ? Math.min(w, h) * DOG_EAR * Math.SQRT2 / k : 0, top = leg * 1.2;   // the dog-ear's edge, in px from the corner
     let fs = unit * .068, lines;
-    for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < H_ * (n === CODE_PHOTO ? .5 : .8) || fs < 20) break; fs *= .9; }
-    x2.save(); x2.translate(m, m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
-    if (n === CODE_PHOTO) { x2.save(); x2.font = HAND(unit * .2); x2.textAlign = 'right'; x2.translate(W_ - m, H_ - m * .9); x2.rotate(-.06); x2.fillText(LOCK_CODE, 0, 0); x2.restore(); }
+    for (;;) { x2.font = HAND(fs); lines = p.back ? wrapLines(x2, p.back, W_ - 2 * m) : []; if (lines.length * fs * 1.08 < (H_ - top) * .8 || fs < 20) break; fs *= .9; }
+    x2.save(); x2.translate(m, top + m + fs * .85); x2.rotate(-.02); lines.forEach((l, i) => x2.fillText(l, 0, i * fs * 1.08)); x2.restore();
+    if (n === CODE_PHOTO) { x2.save(); x2.font = HAND(leg * .46); x2.translate(leg * .03, leg * .44); x2.rotate(-.05); x2.fillText(LOCK_CODE, 0, 0); x2.restore(); }
   }
   const ft = tex(c), bt = tex(bc); [ft, bt].forEach(t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
   return { ft, bt, w, h };
@@ -3072,12 +3074,31 @@ async function photoTextures(n, small = false) {
 async function makePhoto(n, o = {}) {
   const { ft, bt, w, h } = await photoTextures(n, o.small);
   const edge = std({ color: '#ece8de' });
-  const frontM = new THREE.MeshPhysicalMaterial({ map: ft, roughness: .3, clearcoat: .7 });
+  const frontM = new THREE.MeshPhysicalMaterial({ map: ft, roughness: .42, clearcoat: .35, clearcoatRoughness: .3, bumpMap: paperGrain(), bumpScale: .5 });   // lustre paper: a fine pebble, a soft sheen
   if (o.small) Object.assign(frontM, { emissive: new THREE.Color(0xffffff), emissiveMap: ft, emissiveIntensity: .2 });   // on a parcel in the dark set: kept readable
   if (o.glint) addSheen(frontM, .35);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .008), [edge, edge, edge, edge, frontM, std({ map: bt, roughness: .85 })]);
+  const ear = n === CODE_PHOTO && !o.small, geo = new THREE.BoxGeometry(w, h, .003, ear ? 28 : 16, ear ? 28 : o.small ? 16 : 1, 1);
+  bowPrint(geo, w); if (ear) dogEar(geo, w, h); else geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, [edge, edge, edge, edge, frontM, std({ map: bt, roughness: .85, bumpMap: paperGrain(), bumpScale: .4 })]);
   const g_ = new THREE.Group(); g_.add(m); g_.userData = { n, w, h, frontM };
   return g_;
+}
+// a print is never quite flat: a slight bow across its width, the edges towards her
+function bowPrint(geo, w) { const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { const u = pos.getX(i) / (w / 2); pos.setZ(i, pos.getZ(i) + w * .03 * u * u); } }
+let grainTex = null;
+function paperGrain() { if (!grainTex) { grainTex = bumpCanvas(256, 256, (x, w, h) => { speckle(x, w, h, 14000, '#fff', .35, 2); speckle(x, w, h, 14000, '#000', .35, 2); }, .7);
+  grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping; grainTex.repeat.set(5, 5); } return grainTex; }
+// the code photo's top right corner is rolled forward a little, so a corner of its back (and of the code on it) shows from the front
+const DOG_EAR = .2;   // how far in from the corner the roll starts, as a share of the short side
+function dogEar(geo, w, h) {
+  const pos = geo.attributes.position, ux = Math.SQRT1_2, uy = Math.SQRT1_2, F = Math.min(w, h) * DOG_EAR, r = F * .16, TF = 2.7;   // TF: the fold, about 155 degrees
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), s = (x - w / 2) * ux + (y - h / 2) * uy + F; if (s <= 0) continue;
+    const th = Math.min(s / r, TF), e = s - r * th;   // e: how far past the roll, on the flat folded-over part
+    const a = r * Math.sin(th) + e * Math.cos(th) - z * Math.sin(th) - s;
+    pos.setXYZ(i, x + ux * a, y + uy * a, r * (1 - Math.cos(th)) + e * Math.sin(th) + z * Math.cos(th));
+  }
+  geo.computeVertexNormals();
 }
 function disposePhoto(g_) { g_.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); [].concat(o.material).forEach(mt => { if (mt.map) mt.map.dispose(); mt.dispose(); }); }); }
 const collected = new Set();
@@ -3091,7 +3112,7 @@ async function dropPhoto(n, from) {
   SFX.whoosh(.9, .3, 400, 2600); haptic(10);
   const p0 = ph.position.clone();
   await tween(1100, (k, raw) => { ph.position.lerpVectors(p0, target, k); ph.position.addScaledVector(up, Math.sin(raw * Math.PI) * .9);
-    ph.scale.setScalar(lerp(.05, hover, k)); ph.rotation.y = (1 - k) * Math.PI * 3; ph.rotation.z = Math.sin(raw * 9) * .2 * (1 - raw); }, ease.out);
+    ph.scale.setScalar(lerp(.05, hover, k)); ph.rotation.y = n === CODE_PHOTO ? 0 : (1 - k) * Math.PI * 3; ph.rotation.z = Math.sin(raw * 9) * .2 * (1 - raw); }, ease.out);
   SFX.chime(); setHint('');
   const saved = current.interactive; ph.children[0].userData.down = () => tapped();
   current.interactive = [ph.children[0]];
@@ -3103,7 +3124,7 @@ async function dropPhoto(n, from) {
   if (AUTO) setTimeout(tapped, 300);
   await tappedP;
   gestureFn = null; current.interactive = saved; setHint(''); sheenOff(ph.userData.frontM);
-  await inspect(ph, { ...photoMeta(n), spin: dropsShown++ < 2 });   // the first two start with a spin, to show they can be turned
+  await inspect(ph, { ...photoMeta(n), spin: dropsShown++ < 2 && n !== CODE_PHOTO });   // the first two start with a spin, to show they can be turned (not the code photo: its corner gives it away)
   collect(n); disposePhoto(ph);
 }
 function photoMeta(n) { return { title: 'Photograph ' + pad2(n + 1), sub: 'Drag to turn.' }; }
@@ -3131,7 +3152,7 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
   const out = { g, photo: ph, strips: [], slide: 0, W: pw, H: phh };
   if (t.style === 'pouch' || t.style === 'window') {
     const band = t.print ? 3.2 : 0, fr = t.style === 'window' ? 1.3 : 1, W = pw + 2 * fr, H = phh + 2 * fr + band;
-    ph.position.set(0, -H / 2 + fr + phh / 2, .12); out.slide = phh + fr + band + .5; out.W = W; out.H = H;
+    ph.position.set(0, -H / 2 + fr + phh / 2, .12); out.slide = phh + fr + band + .5; out.W = W; out.H = H; out.edge = H / 2;
     g.add(plane(W, H, filmMat(filmTex(W, H, (x, w, h, k) => {
       if (t.style === 'window') { x.fillStyle = '#2a2d31'; x.fillRect(0, 0, w, h); x.clearRect(fr * k, fr * k, w - 2 * fr * k, h - 2 * fr * k); x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(fr * k, fr * k, w - 2 * fr * k, h - 2 * fr * k);
         x.fillStyle = '#14161a'; x.beginPath(); x.roundRect(w / 2 - 1.4 * k, .35 * k, 2.8 * k, .55 * k, .25 * k); x.fill(); }
@@ -3140,12 +3161,12 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
     }), { roughness: t.style === 'window' ? .35 : .1 }), 0, 0, .3));
   } else if (t.style === 'sleeve' || t.style === 'envelope') {
     const env = t.style === 'envelope', W = pw + (env ? 1.6 : .8), H = phh * (env ? .62 : .7), y0 = -phh / 2 - (env ? .5 : .3);
-    out.slide = phh + .8; out.W = W; out.H = phh + .6;
-    const col = env ? '#8f1d1b' : null;
-    if (env) { const fl = W * .42; g.add(plane(W, H + fl, std({ map: filmTex(W, H + fl, (x, w, h, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, fl * k); x.lineTo(w / 2, 0); x.lineTo(w, fl * k); x.lineTo(w, h); x.lineTo(0, h); x.fill(); speckle(x, w, h, 600, '#000', .12, 2); }), transparent: true, alphaTest: .5, roughness: .8 }), 0, y0 + (H + fl) / 2, .02)); }
+    out.slide = phh + .8; out.W = W; out.H = phh + .6; out.edge = y0 + H;
+    const col = env ? '#e6dac0' : null;
+    if (env) { const fl = W * .42; g.add(plane(W, H + fl, std({ map: filmTex(W, H + fl, (x, w, h, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, fl * k); x.lineTo(w / 2, 0); x.lineTo(w, fl * k); x.lineTo(w, h); x.lineTo(0, h); x.fill(); speckle(x, w, h, 600, '#7a6a50', .12, 2); }), transparent: true, alphaTest: .5, roughness: .8 }), 0, y0 + (H + fl) / 2, .02)); }
     ph.position.set(0, 0, .12);
-    g.add(plane(W, H, env ? std({ map: filmTex(W, H, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, '#000', .12, 2);
-        x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w * .5, h * .58); x.lineTo(w, 0); x.lineTo(w, h * .04); x.lineTo(w * .5, h * .64); x.lineTo(0, h * .04); x.fill(); }), roughness: .75 })
+    g.add(plane(W, H, env ? std({ map: filmTex(W, H, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, '#7a6a50', .12, 2);
+        x.fillStyle = 'rgba(90,70,40,.16)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w * .5, h * .58); x.lineTo(w, 0); x.lineTo(w, h * .04); x.lineTo(w * .5, h * .64); x.lineTo(0, h * .04); x.fill(); }), roughness: .75 })
       : filmMat(filmTex(W, H, (x, w, h) => { x.fillStyle = 'rgba(236,232,222,.78)'; x.fillRect(0, 0, w, h); speckle(x, w, h, 1500, '#fff', .2, 3); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, 0, w, 2); }), { roughness: .6, envMapIntensity: .3 }),
     0, y0 + H / 2, .3));
   } else {
@@ -3173,6 +3194,15 @@ async function tapePhotos(L, stage) {
     const hit = rc.intersectObjects(solids, false)[0];
     const p = hit ? f.worldToLocal(hit.point.clone()) : o.addScaledVector(n, -2);
     const h = await tapedHolder(t); Object.assign(t, h);
+    { // kept inside its face, with a margin: never hanging over an edge
+      const side = Math.abs(Math.sin(t.rot || 0)) > .7, fw = (side ? h.H : h.W) * cm / 2, fh = (side ? h.W : h.H) * cm / 2, mg = cm * 1.5;
+      const lu = Math.max(0, ab(u).dot(size) / 2 - fw - mg), lv = Math.max(0, ab(v).dot(size) / 2 - fh - mg), d = p.clone().sub(c), du = d.dot(u), dv = d.dot(v);
+      p.addScaledVector(u, clamp(du, -lu, lu) - du).addScaledVector(v, clamp(dv, -lv, lv) - dv); }
+    { let top = -Infinity, mid = null; for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [-1, 0], [1, 0]]) {
+        const q = p.clone().addScaledVector(n, 2).addScaledVector(u, a * h.W * cm / 2).addScaledVector(v, b * h.H * cm / 2);
+        rc.set(f.localToWorld(q), n.clone().negate().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(solids, false)[0];
+        if (hq) { const hd = f.worldToLocal(hq.point.clone()).dot(n); top = Math.max(top, hd); if (!a && !b) mid = hd; } }
+      if (top > -Infinity) p.addScaledVector(n, Math.min(top, (mid ?? top) + cm * 1.4) - p.dot(n)); }   // over small ribs, not up onto a frame beam
     h.g.scale.setScalar(cm); h.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n)); h.g.rotateZ(t.rot || (Math.random() - .5) * .08);
     h.g.position.copy(p).addScaledVector(n, cm * .05); f.add(h.g);
     const hit_ = plane(h.W + 1, h.H + 1, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, 0, .5);
@@ -3191,10 +3221,19 @@ async function takeTaped(t) {
   const fullP = makePhoto(t.n);   // the full print loads while this one comes off
   haptic(8);
   if (t.strips.length) { SFX.crinkle(.35, .22); await tween(380, k => t.strips.forEach((s, i) => { s.position.z = s.userData.z0 + k * 3; s.rotation.z = s.userData.r0 + k * (i % 2 ? .7 : -.7); s.material.opacity = s.userData.o0 * (1 - k); }), ease.out); t.strips.forEach(s => s.visible = false); }
-  else { SFX.crinkle(.5, .16); const y0 = t.photo.position.y; await tween(560, k => { t.photo.position.y = y0 + k * t.slide; }, ease.inOut); }
+  else {   // it slides out of the sleeve's mouth; the part already out curls away from the parcel, and springs flat once it is free
+    SFX.crinkle(.5, .16); const ph = t.photo, geo = ph.children[0].geometry, pos = geo.attributes.position, p0 = Float32Array.from(pos.array), y0 = ph.position.y, C = .26 / ph.userData.h;
+    const z0 = ph.position.z;
+    await tween(760, k => { ph.position.y = y0 + k * t.slide; ph.position.z = z0 + smooth(.15, .9, k) * 4;
+      const c = C * smooth(0, .5, k) * (1 - smooth(.82, 1, k)), edge = (t.edge - ph.position.y) / ph.scale.y;
+      for (let i = 0; i < pos.count; i++) { const d = Math.max(0, p0[i * 3 + 1] - edge); pos.setZ(i, p0[i * 3 + 2] + c * d * d); }
+      pos.needsUpdate = true; geo.computeVertexNormals(); }, ease.inOut);
+  }
   const full = await fullP;
   t.photo.updateMatrixWorld(true); t.photo.matrixWorld.decompose(full.position, full.quaternion, full.scale);
   scene.add(full); t.photo.visible = false; t.hit.removeFromParent();
+  { const ms = []; t.g.traverse(o => { if (o.isMesh && o.visible) [].concat(o.material).forEach(m => { m.transparent = true; m.needsUpdate = true; ms.push([m, m.opacity]); }); });
+    tween(350, k => ms.forEach(([m, o0]) => m.opacity = o0 * (1 - k))).then(() => t.g.removeFromParent()); }
   await inspect(full, photoMeta(t.n));
   collect(t.n); disposePhoto(full);
 }
@@ -3514,7 +3553,8 @@ function showResults() {
   setTimeout(() => count(document.getElementById('f-earn'), earn, 1000, '+'), t1 + 300);
   setTimeout(() => count(document.getElementById('f-likes'), 1225, 1300), t1 + 700);
 }
-document.getElementById('finale-close').addEventListener('click', () => { document.getElementById('finale').classList.add('hidden'); document.body.classList.remove('finale'); setHint('Tap a disc'); });
+document.getElementById('finale-close').addEventListener('click', () => { document.getElementById('finale').classList.add('hidden'); document.body.classList.remove('finale'); setHint('Tap a disc'); document.getElementById('end-btns').classList.remove('hidden'); });
+document.getElementById('end-album').addEventListener('click', () => { SFX.tick(.2); openAlbum(); });
 
 // ---------------------------------------------------------------- loop
 let lastT = performance.now(), clockT = 0;
@@ -3554,6 +3594,7 @@ function frame(now) {
   if (current) { const px = -Math.sin(current.userYaw) * 18; if (Math.abs(px - (bgWrap._px || 0)) > .3) { bgWrap._px = px; bgWrap.style.transform = `translate3d(${px.toFixed(1)}px,0,0)`; } }
   motes.geometry.attributes.position.needsUpdate = true;
   if (insp) {
+    iLight.position.copy(camera.localToWorld(V(-5, 2.2, 1.2))); iLight.target.position.copy(insp.obj.position);   // from the side, so the gloss stays off the middle
     if (pointers.size === 0) { insp.vel.x *= insp.damp; insp.vel.y *= insp.damp; rotInspect(insp.vel.x, insp.vel.y); }
     insp.obj.scale.setScalar(lerp(insp.obj.scale.x, insp.fit * insp.zoom, .2));
   }
@@ -3805,8 +3846,8 @@ async function goDone() {
 // the map shows the route in the room left between the conditions and the button
 function mapWindow() { const r = document.getElementById('od-win').getBoundingClientRect(); ordersEl.style.setProperty('--wt', Math.round(r.top) + 'px'); return { cy: (r.top + r.height / 2) / innerHeight, fill: .66 }; }
 addEventListener('resize', () => { if (takeOrder) { marquees(ordersEl); routeMap && routeMap.overview(mapWindow()); } });
-// Start again, from the results: the page reloads and goes straight to the terminal, then to the order
-document.getElementById('finale-again').addEventListener('click', () => { try { sessionStorage.setItem('again', '1'); } catch (e) {} location.reload(); });
+// Start from the beginning, once Results is closed: the page reloads and goes straight to the terminal, then to the order
+document.getElementById('end-again').addEventListener('click', () => { try { sessionStorage.setItem('again', '1'); } catch (e) {} location.reload(); });
 if (AGAIN && DEBUG_STAGE === null) { titleEl.classList.add('hidden'); showTerminal(); }
 if (DEBUG_STAGE !== null) {
   Promise.race([document.fonts.ready, wait(2500)]).then(() => { titleEl.classList.add('hidden'); run(DEBUG_STAGE); });
@@ -3814,4 +3855,4 @@ if (DEBUG_STAGE !== null) {
   addEventListener('unhandledrejection', e => { document.body.dataset.err = (document.body.dataset.err || '') + ' | rej ' + (e.reason && (e.reason.stack || e.reason.message || e.reason)); });
   setInterval(() => { document.body.dataset.state = `cur=${current && current.title} trans=${transitioning} insp=${!!insp} photos=${collected.size}`; }, 200);
 }
-window.__dbg = { get current() { return current; }, setOpacity, photoTextures, PHOTOS, get collected() { return collected.size; }, updaters, camera, scene, run, renderer, V: THREE.Vector3, placeCamera, RC: THREE.Raycaster, initAudio, songLevel, get song() { return { gain: songGain && songGain.gain.value, t: ac && ac.currentTime, state: ac && ac.state }; } };
+window.__dbg = { get current() { return current; }, setOpacity, photoTextures, PHOTOS, makePhoto, inspect, get collected() { return collected.size; }, updaters, camera, scene, run, renderer, V: THREE.Vector3, placeCamera, RC: THREE.Raycaster, initAudio, songLevel, get song() { return { gain: songGain && songGain.gain.value, t: ac && ac.currentTime, state: ac && ac.state }; } };

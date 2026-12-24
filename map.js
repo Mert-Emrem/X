@@ -104,7 +104,8 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
   const signIms = icons ? await Promise.all(SIGNS.map(n => img(`map/icons/${n}.png`))) : [];
   const hc = document.createElement('canvas'); hc.width = hIm.width; hc.height = hIm.height; const hx = hc.getContext('2d'); hx.drawImage(hIm, 0, 0);
   const pix = hx.getImageData(0, 0, hc.width, hc.height).data;
-  const cellOf = p => { const n = 2 ** meta.z, r = p.lat * D2R; return [((p.lon + 180) / 360 * n - meta.x0) * 256 / meta.cell, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - meta.y0) * 256 / meta.cell + (p.dy || 0)]; };
+  let liftK = 1;   // the overview draws a stop dy cells off (room for Milano's circle); once the map is in its tile every stop is back where it is
+  const cellOf = p => { const n = 2 ** meta.z, r = p.lat * D2R; return [((p.lon + 180) / 360 * n - meta.x0) * 256 / meta.cell, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n - meta.y0) * 256 / meta.cell + (p.dy || 0) * liftK]; };
   const HS = S ? S.HS : 4.5;   // relief: the highest ground stands this many cells tall
   const hAt = (x, y) => { x = clamp(Math.round(x), 0, meta.w - 1); y = clamp(Math.round(y), 0, meta.h - 1); const a = pix[(y * meta.w + x) * 4 + 3]; return a ? .12 + Math.pow(a / 255, 1.4) * HS : 0; };
 
@@ -138,7 +139,7 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
   const CY = new THREE.Color('#5cc8f2'), WH = new THREE.Color('#e9eff3');
   // bend: how much of the great circle's bulge a leg keeps (the Atlantic one is flattened toward the straight line, the owner's choice)
   const legPts = (a, b, t1 = 1) => { const A = cellOf(a), B = cellOf(b), w = b.bend ?? 1;
-    return Array.from({ length: 97 }, (_, i) => { const t = i / 96 * t1, [x, z0] = cellOf(gc(a, b, t)), z = z0 + lerp(a.dy || 0, b.dy || 0, t), sx = A[0] + (B[0] - A[0]) * t, sz = A[1] + (B[1] - A[1]) * t;
+    return Array.from({ length: 97 }, (_, i) => { const t = i / 96 * t1, [x, z0] = cellOf(gc(a, b, t)), z = z0 + lerp(a.dy || 0, b.dy || 0, t) * liftK, sx = A[0] + (B[0] - A[0]) * t, sz = A[1] + (B[1] - A[1]) * t;
       return new THREE.Vector3(sx + (x - sx) * w, LINE_Y, sz + (z - sz) * w); }); };
   const flat = g => { g.rotateX(-Math.PI / 2); return g; };
   // Milano's pin is the Duomo, as on the order page: neon blue, windows cut out, lying on the map like the signs
@@ -211,7 +212,7 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
   let clipK = 0, docking = false;
   // the signs are chosen once and then stay put: a sign is kept only if it has room round it (off the pins, the route line and the
   // signs kept before it) in every frame of every flight, so none comes or goes while the camera moves. Hidden in the tile and the overview.
-  const routeAll = STOPS.slice(1).flatMap((b, i) => legPts(STOPS[i], b)), px = p => { v.copy(p).project(cam); return [(v.x + 1) / 2 * W(), (1 - v.y) / 2 * H(), v.z]; };
+  let routeAll = STOPS.slice(1).flatMap((b, i) => legPts(STOPS[i], b)); const px = p => { v.copy(p).project(cam); return [(v.x + 1) / 2 * W(), (1 - v.y) / 2 * H(), v.z]; };
   let signsFor = '';
   function pickSigns() {
     const key = W() + 'x' + H(); if (!icons || signsFor === key) return; signsFor = key;
@@ -350,6 +351,8 @@ export async function createRouteMap({ url = u => u, tile, layer, tilt, style, f
       over = null; endIntro(); STOPS.forEach((p, k) => labOff[k] = p.lab ?? 14); labLeft.fill(0); const [x, z] = cellOf(STOPS[i]), p0 = cam.position.clone(); tileLook(x, z, tileD()); const p1 = cam.position.clone(); cam.position.copy(p0);
       lab.style.display = 'none'; range.visible = false; docking = true; dimLines.forEach(l => l.visible = true);
       await tween(900, k => { const e = ease(k); clip(1 - e); cam.position.lerpVectors(p0, p1, e); cam.lookAt(cam.position.x, 0, cam.position.z - cam.position.y * Math.tan(TILT)); markScale(); route(i, 0); draw(); });
+      liftK = 0; dimLines.forEach((l, k) => { l.geometry.setFromPoints(legPts(STOPS[k], STOPS[k + 1])); l.geometry.computeBoundingSphere(); l.computeLineDistances(); });   // Frankfurt back on Frankfurt
+      routeAll = STOPS.slice(1).flatMap((b, k) => legPts(STOPS[k], b)); signsFor = '';   // the signs make room for the real route
       docking = false; show(i);
     },
     // a still of the leg from stop i, t of the way, framed as fly() frames it (for lab shots; headless frames come too slowly for the tween)

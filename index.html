@@ -13,7 +13,7 @@
 <link rel="preload" href="img/sender-bg.jpg" as="image">
 <link rel="preload" href="img/sender-face.png" as="image">
 <link rel="preload" href="img/loader.webp" as="image">
-<link rel="stylesheet" href="style.css?v=1227k">
+<link rel="stylesheet" href="style.css?v=1227l">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three.module.js",
@@ -49,6 +49,9 @@
     <div id="order-bar"></div>
   </div>
 </div>
+
+<!-- after Results: back to the start, or the photos -->
+<div id="end-btns" class="hidden"><button id="end-again" class="btn">Start from the beginning</button><button id="end-album" class="btn">View gallery</button></div>
 
 <!-- photo inspect -->
 <div id="inspect" class="hidden">
@@ -210,11 +213,10 @@
     </div>
     <div class="note" id="f-text"></div>
   </div>
-  <button id="finale-again" class="lnk">Start again</button>
   <button id="finale-close" class="btn"><span class="o"></span>Close</button>
   <!-- asset credits (not shown): Bauble: "Christmas tree toy" by nickender, CC BY 4.0. Cargo case by chiwei, CC BY 4.0. Panoramas: Poly Haven, CC0. Map: NASA Blue Marble, terrain tiles by Mapzen and AWS (SRTM, GMTED, ETOPO1). -->
 </div>
 
-<script type="module" src="app.js?v=1227k"></script>
+<script type="module" src="app.js?v=1227l"></script>
 </body>
 </html>
