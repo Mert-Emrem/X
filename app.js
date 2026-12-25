@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1228a';
+import { createRouteMap, STOPS, km } from './map.js?v=1228b';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -3329,7 +3329,7 @@ async function tapePhotos(L, stage) {
         }
         if (!sel.length) continue;
         const tg = new THREE.BufferGeometry(); tg.setAttribute('position', pos); tg.setIndex(sel); tg.boundingSphere = g.boundingSphere; tg.boundingBox = g.boundingBox;
-        const tm = new THREE.Mesh(tg, mat); tm.matrixWorld.copy(o.matrixWorld); tm.matrixAutoUpdate = false; tm.layers.mask = o.layers.mask; out.push(tm);
+        const tm = new THREE.Mesh(tg, mat); tm.matrixWorld.copy(o.matrixWorld); tm.matrixAutoUpdate = false; tm.layers.mask = o.layers.mask; tm.userData.crop = true; out.push(tm);
       }
     }
     return out;
@@ -3353,10 +3353,31 @@ async function tapePhotos(L, stage) {
       let top = -Infinity, low = Infinity, miss = 0; const hs = [];
       const na = clamp(Math.ceil((u1 - u0) / cm / 1.2), 4, step), nb = clamp(Math.ceil((v1 - v0) / cm / 1.2), 4, step);   // about every 1.2 cm under it
       const hn = ab(n).dot(size) / 2 + 2, near = crop(p, u, v, n, u0, u1, v0, v1, -hn - 1, hn + 1);
+      const org = (a, b) => p.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, u0 + (u1 - u0) * a / na).addScaledVector(v, v0 + (v1 - v0) * b / nb);
+      // the grid of rays straight down onto it: each cropped triangle is tried only against the rays over it (in the parcel's space,
+      // with the raycaster's own sides and maths); a mesh crop could not cut goes through the raycaster, ray by ray
+      const best = new Float64Array((na + 1) * (nb + 1)).fill(-Infinity), fb = [], ray = new THREE.Ray(), dn = n.clone().negate(), A = V(), B = V(), C = V(), hit = V();
+      const fInv = f.matrixWorld.clone().invert(), M = new THREE.Matrix4(), pu = p.dot(u), pv = p.dot(v), su = na / (u1 - u0), sv = nb / (v1 - v0);
+      for (const m of near) {
+        if (!m.userData.crop) { fb.push(m); continue; } if (!rc.layers.test(m.layers)) continue;
+        M.multiplyMatrices(fInv, m.matrixWorld); const pos = m.geometry.attributes.position, ix = m.geometry.index.array, side = m.material.side;
+        for (let i = 0; i < ix.length; i += 3) {
+          A.fromBufferAttribute(pos, ix[i]).applyMatrix4(M); B.fromBufferAttribute(pos, ix[i + 1]).applyMatrix4(M); C.fromBufferAttribute(pos, ix[i + 2]).applyMatrix4(M);
+          const ua = A.dot(u) - pu, ub = B.dot(u) - pu, uc = C.dot(u) - pu, va = A.dot(v) - pv, vb = B.dot(v) - pv, vc = C.dot(v) - pv;
+          const a0 = Math.max(0, Math.floor((Math.min(ua, ub, uc) - u0) * su)), a1 = Math.min(na, Math.ceil((Math.max(ua, ub, uc) - u0) * su));
+          const b0 = Math.max(0, Math.floor((Math.min(va, vb, vc) - v0) * sv)), b1 = Math.min(nb, Math.ceil((Math.max(va, vb, vc) - v0) * sv));
+          for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) {
+            ray.set(org(a, b), dn);
+            const r = side === THREE.BackSide ? ray.intersectTriangle(C, B, A, true, hit) : ray.intersectTriangle(A, B, C, side === THREE.FrontSide, hit);
+            if (r) { const k_ = a * (nb + 1) + b, hd = hit.dot(n); if (hd > best[k_]) best[k_] = hd; }
+          }
+        }
+      }
       for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) {
-        const q = p.clone().addScaledVector(n, ab(n).dot(size) / 2 + 2).addScaledVector(u, u0 + (u1 - u0) * a / na).addScaledVector(v, v0 + (v1 - v0) * b / nb);
-        rc.set(f.localToWorld(q), n.clone().negate().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(near, false)[0];
-        if (!hq) { miss++; continue; } const hd = f.worldToLocal(hq.point.clone()).dot(n); hs.push(hd); top = Math.max(top, hd); low = Math.min(low, hd); }
+        const k_ = a * (nb + 1) + b;
+        if (fb.length) { rc.set(f.localToWorld(org(a, b)), dn.clone().transformDirection(f.matrixWorld)); const hq = rc.intersectObjects(fb, false)[0];
+          if (hq) best[k_] = Math.max(best[k_], f.worldToLocal(hq.point.clone()).dot(n)); }
+        const hd = best[k_]; if (hd === -Infinity) { miss++; continue; } hs.push(hd); top = Math.max(top, hd); low = Math.min(low, hd); }
       if (top > -Infinity) p.addScaledVector(n, top - p.dot(n)); else p.addScaledVector(n, ab(n).dot(size) / 2 + c.dot(n) - p.dot(n));
       return { p, n, u, v, rise: (top - low) / cm, miss, sup: hs.filter(x => top - x < cm * .35).length / Math.max(1, hs.length) };   // sup: share of it resting on something   // rise: how far, in cm, the lowest point under it is below where it sits
     };
@@ -3639,20 +3660,21 @@ function build(i) {
     if (i < makers.length - 1) shadowify(L.root);   // the record keeps its own lighting
     const hid = []; L.root.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } });   // parts shown later (a lid's inside, the glue) compile too
     try {
-      lap('prep'); renderer.compile(L.root, camera, scene); lap('compile');
+      lap('prep'); const had = new Set(renderer.info.programs); renderer.compile(L.root, camera, scene); lap('compile');
       // and the variants it will need later: see-through while it fades away in the dive, soft shadows for the record
       const ms = new Set(); L.root.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => ms.add(m)); });
       const was = [...ms].map(m => m.transparent);
       if (i === makers.length - 1) { renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.compile(L.root, camera, scene); renderer.shadowMap.type = THREE.PCFShadowMap; }
       else { ms.forEach(m => m.transparent = true); renderer.compile(L.root, camera, scene); }
       [...ms].forEach((m, j) => { m.transparent = was[j]; m.needsUpdate = true; }); lap('compile2');
+      const mine = renderer.info.programs.filter(pg => !had.has(pg));
+      // the driver links them on its own threads where it can: the terminal waits for that before its draw (which would otherwise block the page), and meanwhile builds the next
+      L.linked = async () => { for (let w = 0; w < 400 && !mine.every(pg => pg.isReady()); w++) await wait(10); };
     } catch (e) { console.warn('compile', e); }
     hid.forEach(o => o.visible = false);
     const seen = new Set(); L.root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'alphaMap', 'emissiveMap', 'aoMap'])
       if (m[k] && !seen.has(m[k]) && m[k].image) { seen.add(m[k]); renderer.initTexture(m[k]); } });
     lap('tex');
-    // the driver links the shaders on its own threads where it can: wait here for them, not in the first draw, which would block the page
-    for (let w = 0; w < 400 && !renderer.info.programs.every(pg => pg.isReady()); w++) await wait(10); lap('link');
     if (Q.has('perf')) console.log('perf split', i, PT.map(([n, t]) => n + ' ' + Math.round(t)).join(', '));
     return L; });
 }
@@ -4000,7 +4022,10 @@ function showTerminal() {
   (async () => {
     while (!PRE.ready) { target = (PRE.shown || 0) * .25; await wait(100); }
     await PRE.fetched; target = 25;
-    for (let i = 0; i < makers.length; i++) { const L = await build(i); await nextFrame(); try { const tw = performance.now(), np = renderer.info.programs.length; warm(L); if (Q.has('perf')) console.log('perf warm', i, Math.round(performance.now() - tw), 'programs', np, '>', renderer.info.programs.length, renderer.info.programs.slice(np).map(pg => pg.name).join(' ')); } catch (e) { console.warn('warm', e); } target = 25 + 70 * (i + 1) / makers.length; await nextFrame(); }
+    let pend = null;   // the last parcel's shaders link and it gets its draw while the next one is built
+    for (let i = 0; i < makers.length; i++) { const L = await build(i); await nextFrame(); await pend;
+      pend = (async () => { await (L.linked && L.linked()); try { const tw = performance.now(), np = renderer.info.programs.length; warm(L); if (Q.has('perf')) console.log('perf warm', i, Math.round(performance.now() - tw), 'programs', np, '>', renderer.info.programs.length, renderer.info.programs.slice(np).map(pg => pg.name).join(' ')); } catch (e) { console.warn('warm', e); } target = 25 + 70 * (i + 1) / makers.length; })(); }
+    await pend;
     try { await warmPhotos(); } catch (e) { console.warn('warm photos', e); }
     await routeMapP; target = 100;
   })().catch(e => { console.warn('terminal', e); target = 100; });
