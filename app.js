@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1228c';
+import { createRouteMap, STOPS, km } from './map.js?v=1228d';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -1167,6 +1167,7 @@ async function makeCrate() {
     const lev = cGrp(g, 0, -.17, .028); cAdd(lev, RB(.075, .15, .014, .006), m, 0, .07, .008); cAdd(lev, RB(.06, .02, .03, .006), m, 0, .14, .02);
     cAdd(lev, CY(.01, .085, 10).rotateZ(Math.PI / 2), km);
     const loop = cGrp(g); cAdd(loop, loopGeo, km);
+    cAdd(lid, BXg(.15, .106, .065), bat(.15, .106), px, .053, D / 2 + .0025);   // the keeper's block: the lid sheet alone is too thin and sits back from the wall battens
     const kg = cGrp(lid, px, latchY - H / 2, wallZ + .004); kg.scale.setScalar(1.35);
     cAdd(kg, RB(.08, .05, .01, .004), km, 0, .09, .005); cAdd(kg, RB(.05, .016, .03, .005), km, 0, .085, .02);
     const proxy = hitProxy(.19); proxy.position.set(0, -.08, .06); g.add(proxy);
