@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRouteMap, STOPS, km } from './map.js?v=1228b';
+import { createRouteMap, STOPS, km } from './map.js?v=1228c';
 
 // ---------------------------------------------------------------- config
 const CONFIG = {
@@ -34,7 +34,7 @@ const CODE_PHOTO = CODE_N - 1;
 const TAPED = {
   1: [{ style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'front', u: .25, v: -.15, long: 28, tut: true }, { style: 'pouch', print: 'PACKING LIST ENCLOSED', face: 'left', u: 0, v: 0, long: 28 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 30 }],
   2: [{ style: 'window', face: 'bottom', u: -.4, v: -.2, long: 20 }, { style: 'tape', tape: 'gaffer', face: 'back', u: .5, v: -.4, long: 22 }],   // spots where the print lies flat
-  3: [{ style: 'window', face: 'bottom', u: -.2, v: -.2, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: .4, v: 0, long: 20 }],   // both under the suitcase, on its two flattest spots
+  3: [{ style: 'window', face: 'bottom', u: -.2, v: -.2, long: 18, rot: Math.PI }, { style: 'tape', tape: 'clear', face: 'bottom', u: .4, v: 0, long: 20 }],   // both under the suitcase, on its two flattest spots
   4: [{ style: 'pouch', print: 'DOCUMENTS ENCLOSED', face: 'left', u: 0, v: 0, long: 18 }, { style: 'tape', tape: 'clear', face: 'bottom', u: 0, v: 0, long: 20 }],
   5: [{ style: 'envelope', face: 'right', u: .5, v: -.4, long: 11, rot: -Math.PI / 2 }, { style: 'tape', tape: 'washi', face: 'bottom', u: 0, v: 0, long: 15 }],
   6: [{ style: 'tape', tape: 'washi', face: 'back', u: -.4, v: .15, long: 7.5, rot: .06 }, { style: 'sleeve', face: 'back', u: .42, v: -.2, long: 7.5, rot: -.05 }],
@@ -3280,11 +3280,11 @@ async function tapedHolder(t) {   // built in cm; returns { g, photo, strips, sl
     out.slide = phh + .8; out.W = W; out.H = phh + .6; out.edge = y0 + H;
     const col = env ? '#e6dac0' : null;
     if (env) { const fl = W * .42; g.add(plane(W, H + fl, std({ map: filmTex(W, H + fl, (x, w, h, k) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, fl * k); x.lineTo(w / 2, 0); x.lineTo(w, fl * k); x.lineTo(w, h); x.lineTo(0, h); x.fill(); speckle(x, w, h, 600, '#7a6a50', .12, 2); }), transparent: true, alphaTest: .5, roughness: .8 }), 0, y0 + (H + fl) / 2, .02)); }
-    ph.position.set(0, 0, .12);
+    ph.position.set(0, 0, .12); ph.scale.z = sc * .1;   // pressed flat inside, so the front lies close over it (a gap between the two would show at a low angle)
     g.add(plane(W, H, env ? std({ map: filmTex(W, H, (x, w, h) => { x.fillStyle = col; x.fillRect(0, 0, w, h); speckle(x, w, h, 900, '#7a6a50', .12, 2);
         x.fillStyle = 'rgba(90,70,40,.16)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w * .5, h * .58); x.lineTo(w, 0); x.lineTo(w, h * .04); x.lineTo(w * .5, h * .64); x.lineTo(0, h * .04); x.fill(); }), roughness: .75 })
       : filmMat(filmTex(W, H, (x, w, h) => { x.fillStyle = 'rgba(236,232,222,.78)'; x.fillRect(0, 0, w, h); speckle(x, w, h, 1500, '#fff', .2, 3); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, 0, w, 2); }), { roughness: .6, envMapIntensity: .3 }),
-    0, y0 + H / 2, lid));
+    0, y0 + H / 2, .3));
   } else {
     ph.position.z = .1;
     const k = t.tape, tk = Math.min(1, pw / 12), wid = (k === 'gaffer' ? 3.6 : k === 'washi' ? 1.6 : 2.2) * tk;   // tape in step with the print: a small one gets narrow, short bits
@@ -3405,7 +3405,7 @@ async function takeTaped(t) {
   else {   // it slides out of the sleeve's mouth; the part already out curls away from the parcel, and springs flat once it is free
     SFX.crinkle(.5, .16); const ph = t.photo, geo = ph.children[0].geometry, pos = geo.attributes.position, p0 = Float32Array.from(pos.array), y0 = ph.position.y, C = .26 / ph.userData.h;
     const z0 = ph.position.z, bend = c => { const edge = (t.edge - ph.position.y) / ph.scale.y;   // only the part past the mouth curls
-      for (let i = 0; i < pos.count; i++) { const d = Math.max(0, p0[i * 3 + 1] - edge); pos.setZ(i, p0[i * 3 + 2] + c * d * d); }
+      for (let i = 0; i < pos.count; i++) { const d = Math.max(0, p0[i * 3 + 1] - edge); pos.setZ(i, p0[i * 3 + 2] + c * d * d * ph.scale.x / ph.scale.z); }
       pos.needsUpdate = true; geo.computeVertexNormals(); };
     // it stays in the sleeve's plane until it is clear of the mouth, then lifts off and springs flat
     await tween(720, k => { ph.position.y = y0 + k * t.slide; bend(C * smooth(0, .4, k)); }, ease.inOut);
